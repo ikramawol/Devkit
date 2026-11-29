@@ -634,6 +634,7 @@ nav .l a.cur{color:var(--tx)}
 @media(max-width:860px){.dmode .dxl{grid-template-columns:minmax(0,1fr)}}
 .hero>*{min-width:0}
 
-/* "Coming soon" note under the install box */
+/* "No Node.js?" note under the install box */
 .soon{display:flex;gap:10px;align-items:flex-start;max-width:30em;margin:14px 0 0;padding:10px 14px;border:1px dashed color-mix(in srgb,var(--ac) 45%,transparent);border-radius:10px;background:var(--ad);color:var(--tx2);font-size:13.5px;line-height:1.55}
-.soon span{flex:none;font:600 11px/20px var(--mo);letter-spacing:.06em;text-transform:uppercase;color:var(--ac);border:1px solid color-mix(in srgb,var(--ac) 45%,transparent);border-radius:99px;padding:0 8px;margin-top:1px}
+.soon span:first-child{flex:none;font:600 11px/20px var(--mo);letter-spacing:.06em;text-transform:uppercase;color:var(--ac);border:1px solid color-mix(in srgb,var(--ac) 45%,transparent);border-radius:99px;padding:0 8px;margin-top:1px}
+.soon a{color:var(--ac)}
