@@ -15,16 +15,50 @@ as_root() {
   else fail "needs admin rights: run as root, or install sudo"; fi
 }
 
+check_node_on_path() {
+  [ "$(node_major)" -ge 22 ] ||
+    fail "Node.js 22+ is installed, but an older $(command -v node) comes first on your PATH. Remove it (nvm, fnm?) and run this again."
+}
+
+# Puts brew on PATH for this run, whether or not the user's shell profile does: Apple Silicon, then Intel.
+load_brew() {
+  local b
+  for b in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+    if [ -x "$b" ]; then eval "$("$b" shellenv)"; return 0; fi
+  done
+  return 1
+}
+
 # Everything runs inside main, so a half-downloaded script runs nothing.
 main() {
   STEP="starting"
-  trap 'fail "stopped while ${STEP,}"' ERR
+  trap 'fail "stopped at: $STEP"' ERR # macOS /bin/bash is 3.2: no ${STEP,}
 
-  [ "$(uname -s)" = Linux ] || fail "this system isn't supported yet (Linux only for now)"
-  command -v apt-get >/dev/null || fail "only apt-based Linux (Ubuntu, Debian) is supported"
+  local os
+  os=$(uname -s)
+  case "$os" in
+    Darwin) ;;
+    Linux) command -v apt-get >/dev/null || fail "only apt-based Linux (Ubuntu, Debian) is supported" ;;
+    *) fail "this system isn't supported (macOS and apt-based Linux only)" ;;
+  esac
 
   if [ "$(node_major)" -ge 22 ]; then
     echo "Node.js $(node --version) found, skipping Node install."
+  elif [ "$os" = Darwin ]; then
+    if ! load_brew; then
+      step "Installing Homebrew"
+      # Piped through curl, stdin isn't a terminal, so give Homebrew's install script the tty for its password prompt.
+      /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" </dev/tty
+      load_brew
+    fi
+    # Homebrew only prints this step; without it a new Apple Silicon terminal finds no brew, node or dkit.
+    # shortcut: zsh only (macOS's default shell), add ~/.bash_profile if bash users report it.
+    if [ "${HOMEBREW_PREFIX:-}" = /opt/homebrew ] && ! grep -qs 'brew shellenv' ~/.zprofile; then
+      echo 'eval "$(/opt/homebrew/bin/brew shellenv)"' >>~/.zprofile
+    fi
+    step "Installing Node.js with Homebrew"
+    brew install node # also upgrades an outdated Homebrew node
+    check_node_on_path
   else
     as_root true # stop here, before any change, if there are no admin rights
     # The distro's nodejs is too old (18 on Ubuntu 24.04), so use NodeSource's Node 22 apt repo; Node stays apt-managed.
@@ -32,12 +66,11 @@ main() {
     curl -fsSL https://deb.nodesource.com/setup_22.x | as_root bash -
     step "Installing Node.js 22 with apt"
     as_root apt-get install -y nodejs
-    [ "$(node_major)" -ge 22 ] ||
-      fail "Node.js 22 is installed, but an older $(command -v node) comes first on your PATH. Remove it (nvm, fnm?) and run this again."
+    check_node_on_path
   fi
 
   step "Installing dkit from npm"
-  # A user-owned Node (nvm, fnm) installs globals without admin rights; apt's Node needs them.
+  # A user-owned Node (nvm, fnm, Homebrew) installs globals without admin rights; apt's Node needs them.
   if [ -w "$(npm prefix -g)" ]; then npm install -g devsetupkit-cli
   else as_root npm install -g devsetupkit-cli; fi
 
