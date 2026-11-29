@@ -6,7 +6,23 @@ order: 3
 
 # Installation
 
-Needs Node.js 22 or newer.
+One command sets up Node.js (if it's missing) and dkit.
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/ikramawol/Devkit/main/scripts/install.ps1 | iex
+```
+
+macOS / Linux:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ikramawol/Devkit/main/scripts/install.sh | bash
+```
+
+Safe to run again. If Windows PowerShell then says running scripts is disabled, run `dkit.cmd doctor`, or allow npm's scripts with `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+
+Already have Node.js 22 or newer? Install with npm:
 
 ```powershell
 npm install -g devsetupkit-cli
@@ -20,8 +36,6 @@ dkit --help          # all commands
 ```
 
 Update with `npm install -g devsetupkit-cli@latest`, remove with `npm uninstall -g devsetupkit-cli`.
-
-> **Coming soon: install without Node.js.** We're building a one-line installer that sets up dkit on a brand-new computer, with nothing to install first. Stay tuned.
 
 ## Setup from source
 

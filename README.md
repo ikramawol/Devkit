@@ -8,7 +8,23 @@ Set up a developer machine with one command, and move your whole setup to a new 
 
 ## Install
 
-Needs Node.js 22 or newer.
+One command sets up Node.js (if it's missing) and dkit.
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/ikramawol/Devkit/main/scripts/install.ps1 | iex
+```
+
+macOS / Linux:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ikramawol/Devkit/main/scripts/install.sh | bash
+```
+
+Safe to run again. If Windows PowerShell then says running scripts is disabled, run `dkit.cmd doctor`, or allow npm's scripts with `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+
+Already have Node.js 22 or newer? Install with npm:
 
 ```powershell
 npm install -g devsetupkit-cli
