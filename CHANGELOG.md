@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **One-line installer**: a single command sets up Node.js (if it's missing) and dkit on a fresh computer. `irm https://raw.githubusercontent.com/ikramawol/Devkit/main/scripts/install.ps1 | iex` on Windows, `curl -fsSL https://raw.githubusercontent.com/ikramawol/Devkit/main/scripts/install.sh | bash` on macOS and Linux. Installing with npm still works.
+
 ## 0.3.1
 
 Fixes found while restoring a real backup onto a second PC.
