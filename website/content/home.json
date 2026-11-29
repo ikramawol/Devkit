@@ -15,7 +15,11 @@
     "note": "Needs Node.js 22+. Installs the dkit command. Free and MIT licensed.",
     "noNode": {
       "label": "No Node.js?",
-      "text": "One command sets up Node.js and dkit on a brand-new computer."
+      "text": "One command sets up Node.js and dkit on a brand-new computer.",
+      "install": {
+        "Windows": "irm https://raw.githubusercontent.com/ikramawol/Devkit/main/scripts/install.ps1 | iex",
+        "macOS / Linux": "curl -fsSL https://raw.githubusercontent.com/ikramawol/Devkit/main/scripts/install.sh | bash"
+      }
     }
   },
   "stats": [
