@@ -108,6 +108,14 @@ export default function Home() {
           <p className="nvr"><b>never exported:</b> {home.movingSection.never}</p>
         </Sec>
 
+        <Sec eyebrow={home.contributors.eyebrow} title={home.contributors.title} text={home.contributors.text}>
+          {/* contrib.rocks draws everyone with a commit on main, so the wall updates without a rebuild. */}
+          <a className="ctb" href="https://github.com/ikramawol/Devkit/graphs/contributors" target="_blank" rel="noreferrer">
+            <img src="https://contrib.rocks/image?repo=ikramawol/Devkit" alt="dkit contributors" loading="lazy" />
+          </a>
+          <a className="bt" href="https://github.com/ikramawol/Devkit/pulls" target="_blank" rel="noreferrer">Open a pull request →</a>
+        </Sec>
+
         <div className="cta">
           <div className="ey">{home.cta.eyebrow}</div>
           <h2>{home.cta.title}</h2>

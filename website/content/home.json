@@ -599,6 +599,11 @@
     "title": "Everything you need, ready to install.",
     "text": "24 machine tools and 19 project libraries. Hover a row to pause it."
   },
+  "contributors": {
+    "eyebrow": "# contributors",
+    "title": "Built by people like you.",
+    "text": "Everyone who has helped build dkit. Want to see your face here? Pull requests are welcome."
+  },
   "cta": {
     "eyebrow": "# get started",
     "title": "Set up your next machine in minutes."

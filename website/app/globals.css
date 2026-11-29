@@ -163,6 +163,8 @@ nav .l a:nth-child(n+3){display:none}
 .bt{display:inline-block;margin:18px 6px 0;padding:10px 18px;border-radius:9px;font:13.5px var(--mo);border:1px solid var(--ln)}
 .bt.pr{background:var(--ac);color:#06232a;border-color:var(--ac);font-weight:700}
 .bt:hover{border-color:var(--ac)}
+.ctb{display:block;width:fit-content;max-width:100%}
+.ctb img{display:block;max-width:100%;height:auto}
 
 footer{position:relative;overflow:hidden;margin-top:70px;border-top:1px solid var(--ln);display:block;padding:0}
 
