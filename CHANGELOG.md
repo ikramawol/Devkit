@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Community setups**: `dkit setup list`, `info` and `install` browse and install setups other people shared, and `dkit setup share` publishes yours with a pull request to [ikramawol/dkit-setups](https://github.com/ikramawol/dkit-setups). A setup holds only catalog tools and stacks (no extensions, settings, names or paths), and you pick what to install. Like and review setups on their GitHub discussion.
+
 - **One-line installer**: a single command sets up Node.js (if it's missing) and dkit on a fresh computer. `irm https://raw.githubusercontent.com/ikramawol/Devkit/main/scripts/install.ps1 | iex` on Windows, `curl -fsSL https://raw.githubusercontent.com/ikramawol/Devkit/main/scripts/install.sh | bash` on macOS and Linux. Installing with npm still works.
 
 ## 0.3.1

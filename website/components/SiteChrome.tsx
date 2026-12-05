@@ -4,12 +4,13 @@ import { GlowLogo, ThemeToggle } from "./client";
 const GITHUB = "https://github.com/ikramawol/Devkit";
 const NPM = "https://www.npmjs.com/package/devsetupkit-cli";
 
-export function Nav({ active }: { active?: "docs" | "story" }) {
+export function Nav({ active }: { active?: "docs" | "setups" | "story" }) {
   return (
     <nav>
       <GlowLogo />
       <div className="l">
         <Link href="/docs/intro/" className={active === "docs" ? "cur" : undefined}>docs</Link>
+        <Link href="/setups/" className={active === "setups" ? "cur" : undefined}>setups</Link>
         <Link href="/story/" className={active === "story" ? "cur" : undefined}>story</Link>
         <a href={GITHUB} target="_blank" rel="noreferrer">github</a>
         <a href={NPM} target="_blank" rel="noreferrer">npm</a>
@@ -40,6 +41,7 @@ export function Footer() {
           </div>
           <div>
             <h5>Project</h5>
+            <Link href="/setups/">Community setups</Link>
             <a href={GITHUB} target="_blank" rel="noreferrer">GitHub</a>
             <a href={NPM} target="_blank" rel="noreferrer">npm</a>
             <a href={`${GITHUB}/issues`} target="_blank" rel="noreferrer">Issues</a>
