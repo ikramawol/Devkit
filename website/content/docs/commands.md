@@ -238,6 +238,42 @@ Disconnect from a team (deletes dkit's copy; the team's repository is untouched)
 |---|---|
 | `-y, --yes` | don't ask |
 
+## Community setups
+
+### `dkit setup list [search...]`
+
+Browse shared setups, most liked first. Every word must match.
+
+### `dkit setup info <setup>`
+
+What a shared setup contains, and which tools you already have
+
+### `dkit setup install <setup>`
+
+Install a shared setup's tools and save its stacks (you pick what to keep). `<setup>` is `<github-user>/<id>` or a `.json` file.
+
+| Option | Description |
+|---|---|
+| `--dry-run` | show the plan without changing anything |
+| `-y, --yes` | don't ask; install every tool and save every stack |
+
+### `dkit setup share [id]`
+
+Pick tools and stacks, see the file, and get a link that opens a pull request to the registry
+
+| Option | Description |
+|---|---|
+| `--author <github-user>` | your GitHub username |
+| `--name <text>` | display name, e.g. "Fuad's full-stack setup" |
+| `--description <text>` | one line about who it's for |
+| `--tags <tags>` | what it's for, comma-separated, up to 3: full-stack, frontend, backend, mobile, data, ai, devops, beginner |
+| `-o, --out <file>` | also save the setup file here |
+| `-y, --yes` | don't ask: every installed tool and saved stack, and the options above |
+
+### `dkit setup check <files...>`
+
+Check setup files before sharing them (also used by the registry's CI)
+
 ## Snapshots
 
 ### `dkit snapshot schedule`

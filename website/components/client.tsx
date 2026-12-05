@@ -45,7 +45,7 @@ export function ThemeToggle() {
 
 // ── Home ────────────────────────────────────────────────────
 
-async function copy(text: string, button: HTMLButtonElement) {
+export async function copy(text: string, button: HTMLButtonElement) {
   try {
     await navigator.clipboard.writeText(text);
     button.textContent = "copied";
