@@ -117,11 +117,11 @@ export function validateSetup(data: unknown, where = "setup"): Setup {
   return { format: "dkit-setup", version: 1, id: s.id as string, author: s.author as string, name, description, tags: tags as SetupTag[], tools, stacks };
 }
 
-/** "fuad/fullstack" → its parts. Checked strictly, since they become part of a URL. */
+/** "someone/fullstack" → its parts. Checked strictly, since they become part of a URL. */
 export function parseSetupRef(ref: string): { author: string; id: string } {
   const m = ref.trim().match(/^([^/\s]+)\/([^/\s]+)$/);
   if (!m || !USER.test(m[1]) || !ID.test(m[2].toLowerCase()))
-    throw new Error(`"${ref}" isn't a setup name. Use <github-user>/<setup>, e.g. fuad/fullstack (see \`dkit setup list\`).`);
+    throw new Error(`"${ref}" isn't a setup name. Use <github-user>/<setup>, e.g. someone/fullstack (see \`dkit setup list\`).`);
   return { author: m[1].toLowerCase(), id: m[2].toLowerCase() };
 }
 
@@ -175,7 +175,7 @@ export async function fetchIndex(fetcher: Fetcher): Promise<RegistryEntry[]> {
     e && typeof e.author === "string" && USER.test(e.author) && typeof e.id === "string" && ID.test(e.id) && typeof e.name === "string");
 }
 
-/** A setup from the registry (`fuad/fullstack`) or a local .json file. */
+/** A setup from the registry (`someone/fullstack`) or a local .json file. */
 export async function loadSetup(ref: string, fetcher: Fetcher): Promise<Setup> {
   if (ref.toLowerCase().endsWith(".json")) {
     const p = path.resolve(ref);

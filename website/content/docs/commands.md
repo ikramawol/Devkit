@@ -264,7 +264,7 @@ Pick tools and stacks, see the file, and get a link that opens a pull request to
 | Option | Description |
 |---|---|
 | `--author <github-user>` | your GitHub username |
-| `--name <text>` | display name, e.g. "Fuad's full-stack setup" |
+| `--name <text>` | display name, e.g. "My full-stack setup" |
 | `--description <text>` | one line about who it's for |
 | `--tags <tags>` | what it's for, comma-separated, up to 3: full-stack, frontend, backend, mobile, data, ai, devops, beginner |
 | `-o, --out <file>` | also save the setup file here |
