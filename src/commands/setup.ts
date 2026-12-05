@@ -91,7 +91,7 @@ export function registerSetup(program: Command) {
     .addHelpText("after", [
       "",
       "Examples:",
-      "  dkit setup install fuad/fullstack",
+      "  dkit setup install someone/fullstack",
       "  dkit setup install ./my-setup.json",
       "",
       "A setup only lists tools from dkit's catalog and stack recipes, so it can't run anything else.",
@@ -142,7 +142,7 @@ export function registerSetup(program: Command) {
     .command("share [id]")
     .description("Share your setup: pick tools and stacks, then publish it to the registry with a pull request")
     .option("--author <github-user>", "your GitHub username")
-    .option("--name <text>", "display name, e.g. \"Fuad's full-stack setup\"")
+    .option("--name <text>", "display name, e.g. \"My full-stack setup\"")
     .option("--description <text>", "one line about who it's for")
     .option("--tags <tags>", `what it's for, comma-separated, up to 3: ${SETUP_TAGS.join(", ")}`)
     .option("-o, --out <file>", "also save the setup file here")

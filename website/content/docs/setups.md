@@ -9,10 +9,10 @@ order: 8
 Install a setup someone else shared, or share yours. Browse them on the [setups page](/setups/), filter by language, tag or tool, or use the terminal. Setups live in a public registry on GitHub, [ikramawol/dkit-setups](https://github.com/ikramawol/dkit-setups), and anyone can add one with a pull request.
 
 ```powershell
-dkit setup list                    # browse, most liked first
-dkit setup list python docker      # search
-dkit setup info fuad/fullstack     # what's in it; ✓ marks what you already have
-dkit setup install fuad/fullstack  # pick the tools to install and the stacks to save
+dkit setup list                       # browse, most liked first
+dkit setup list python docker         # search
+dkit setup info someone/fullstack     # what's in it; ✓ marks what you already have
+dkit setup install someone/fullstack  # pick the tools to install and the stacks to save
 ```
 
 ## What a setup contains

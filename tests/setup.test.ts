@@ -10,7 +10,7 @@ import {
 import { fakeRunner, tempPlatform } from "./helpers.js";
 
 const good = {
-  format: "dkit-setup", version: 1, id: "fullstack", author: "fuad", name: "Fuad's full-stack setup",
+  format: "dkit-setup", version: 1, id: "fullstack", author: "someone", name: "My full-stack setup",
   description: "Node, Postgres and Docker",
   tools: ["git", "node", "docker"],
   stacks: [{ id: "api", name: "API", starter: "hono", machine: ["node"], libraries: ["hono"] }],
@@ -56,15 +56,15 @@ test("tags come from a fixed list", () => {
 });
 
 test("setup refs are checked strictly before they become a URL", () => {
-  assert.deepEqual(parseSetupRef("Fuad/FullStack"), { author: "fuad", id: "fullstack" });
-  for (const r of ["fuad", "fuad/a/b", "../x/y", "fuad/../../x", "-x/y", "fuad/x y"]) assert.throws(() => parseSetupRef(r), /isn't a setup name/);
+  assert.deepEqual(parseSetupRef("Someone/FullStack"), { author: "someone", id: "fullstack" });
+  for (const r of ["someone", "someone/a/b", "../x/y", "someone/../../x", "-x/y", "someone/x y"]) assert.throws(() => parseSetupRef(r), /isn't a setup name/);
 });
 
 test("loading a setup from the registry checks it matches its place", async () => {
-  const fetcher = memory({ "setups/fuad/fullstack.json": good, "setups/eve/fullstack.json": good });
-  assert.equal((await loadSetup("fuad/fullstack", fetcher)).name, "Fuad's full-stack setup");
-  await assert.rejects(loadSetup("eve/fullstack", fetcher), /says it is fuad\/fullstack/);
-  await assert.rejects(loadSetup("fuad/nothing", fetcher), /There's no setup "fuad\/nothing"/);
+  const fetcher = memory({ "setups/someone/fullstack.json": good, "setups/eve/fullstack.json": good });
+  assert.equal((await loadSetup("someone/fullstack", fetcher)).name, "My full-stack setup");
+  await assert.rejects(loadSetup("eve/fullstack", fetcher), /says it is someone\/fullstack/);
+  await assert.rejects(loadSetup("someone/nothing", fetcher), /There's no setup "someone\/nothing"/);
 });
 
 test("a local setup file can be installed too", async () => {
@@ -76,9 +76,9 @@ test("a local setup file can be installed too", async () => {
 
 test("the registry can be a local folder (DKIT_REGISTRY), and only https otherwise", async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "dkit-reg-"));
-  mkdirSync(path.join(dir, "setups", "fuad"), { recursive: true });
-  writeFileSync(path.join(dir, "setups", "fuad", "fullstack.json"), JSON.stringify(good));
-  assert.equal((await loadSetup("fuad/fullstack", registryFetcher(dir))).author, "fuad");
+  mkdirSync(path.join(dir, "setups", "someone"), { recursive: true });
+  writeFileSync(path.join(dir, "setups", "someone", "fullstack.json"), JSON.stringify(good));
+  assert.equal((await loadSetup("someone/fullstack", registryFetcher(dir))).author, "someone");
   assert.throws(() => registryFetcher("http://example.com"), /https/);
 });
 
@@ -87,7 +87,7 @@ test("the index is listed most liked first, and searched by any word", async () 
     "index.json": {
       format: "dkit-registry", version: 1,
       setups: [
-        { author: "fuad", id: "fullstack", name: "Full stack", description: "", tools: ["node", "docker"], stacks: ["api"], likes: 3 },
+        { author: "someone", id: "fullstack", name: "Full stack", description: "", tools: ["node", "docker"], stacks: ["api"], likes: 3 },
         { author: "sifen", id: "python", name: "Python data", description: "Jupyter-free", tools: ["python"], stacks: [], likes: 9 },
         { author: "../bad", id: "x", name: "Broken" },
       ],
@@ -96,7 +96,7 @@ test("the index is listed most liked first, and searched by any word", async () 
   const all = await fetchIndex(fetcher);
   assert.equal(all.length, 2, "broken entries are dropped");
   assert.deepEqual(searchIndex(all).map((e) => e.id), ["python", "fullstack"]);
-  assert.deepEqual(searchIndex(all, "docker").map((e) => e.author), ["fuad"]);
+  assert.deepEqual(searchIndex(all, "docker").map((e) => e.author), ["someone"]);
   assert.deepEqual(searchIndex(all, "SIFEN python").map((e) => e.id), ["python"]);
   await assert.rejects(fetchIndex(memory({})), /no index yet/);
   await assert.rejects(fetchIndex(memory({ "index.json": { format: "other" } })), /Update dkit/);
@@ -107,9 +107,9 @@ test("sharing: a setup from this machine, and a GitHub link that opens a pull re
   const tools = installedTools({ runner, platform: tempPlatform("linux") });
   assert.ok(tools.includes("git") && tools.includes("node") && !tools.includes("docker"));
 
-  const s = makeSetup({ id: "mine", author: "Fuad", name: "Mine", tools, stacks: [{ ...good.stacks[0], description: "", notes: [] }] });
+  const s = makeSetup({ id: "mine", author: "Someone", name: "Mine", tools, stacks: [{ ...good.stacks[0], description: "", notes: [] }] });
   const url = new URL(shareUrl(s));
   assert.equal(url.origin + url.pathname, "https://github.com/ikramawol/dkit-setups/new/main");
-  assert.equal(url.searchParams.get("filename"), "setups/fuad/mine.json");
+  assert.equal(url.searchParams.get("filename"), "setups/someone/mine.json");
   assert.deepEqual(validateSetup(JSON.parse(url.searchParams.get("value")!)), s);
 });
