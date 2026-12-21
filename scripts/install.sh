@@ -8,7 +8,7 @@ fail() { echo "dkit install: $*" >&2; exit 1; }
 step() { STEP=$1; echo "$1..."; }
 node_major() { node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0; }
 
-# Same rule as dkit's apt installs: as root run directly (often no sudo there), otherwise through sudo.
+# Same rule as dkit's apt and pacman installs: as root run directly (often no sudo there), otherwise through sudo.
 as_root() {
   if [ "$(id -u)" -eq 0 ]; then "$@"
   elif command -v sudo >/dev/null; then sudo "$@"
@@ -38,8 +38,10 @@ main() {
   os=$(uname -s)
   case "$os" in
     Darwin) ;;
-    Linux) command -v apt-get >/dev/null || fail "only apt-based Linux (Ubuntu, Debian) is supported" ;;
-    *) fail "this system isn't supported (macOS and apt-based Linux only)" ;;
+    Linux)
+      command -v apt-get >/dev/null || command -v pacman >/dev/null ||
+        fail "only Debian/Ubuntu (apt) and Arch (pacman) based Linux are supported" ;;
+    *) fail "this system isn't supported (macOS, and Debian/Ubuntu or Arch based Linux only)" ;;
   esac
 
   if [ "$(node_major)" -ge 22 ]; then
@@ -59,6 +61,13 @@ main() {
     step "Installing Node.js with Homebrew"
     brew install node # also upgrades an outdated Homebrew node
     check_node_on_path
+  elif command -v pacman >/dev/null; then
+    as_root true # stop here, before any change, if there are no admin rights
+    # Arch is rolling, so its own nodejs is current. No -y: syncing without upgrading everything is a partial upgrade.
+    step "Installing Node.js with pacman"
+    as_root pacman -S --needed --noconfirm nodejs npm ||
+      fail "pacman couldn't install Node.js. Bring the system up to date (sudo pacman -Syu), then run this again."
+    check_node_on_path
   else
     as_root true # stop here, before any change, if there are no admin rights
     # The distro's nodejs is too old (18 on Ubuntu 24.04), so use NodeSource's Node 22 apt repo; Node stays apt-managed.
@@ -70,7 +79,7 @@ main() {
   fi
 
   step "Installing dkit from npm"
-  # A user-owned Node (nvm, fnm, Homebrew) installs globals without admin rights; apt's Node needs them.
+  # A user-owned Node (nvm, fnm, Homebrew) installs globals without admin rights; apt's and pacman's Node need them.
   if [ -w "$(npm prefix -g)" ]; then npm install -g devsetupkit-cli
   else as_root npm install -g devsetupkit-cli; fi
 

@@ -1,4 +1,4 @@
-import { aptGet, wingetOk } from "../adapters/methods.js";
+import { aptGet, aurHelper, pacman, wingetOk } from "../adapters/methods.js";
 import { CATALOG, getItem, methodFor, requiresFor, type CatalogItem, type Method } from "../core/catalog.js";
 import { clearWingetCache, detectItem, wingetInstalled, type DetectDeps, type ToolStatus } from "../core/detect.js";
 import { isWindowsSidePath } from "../core/platform.js";
@@ -7,7 +7,7 @@ import type { Runner, RunResult } from "../utils/run.js";
 
 /**
  * Keeping installed tools current, and removing them, with the same installer dkit installs with
- * (winget, Homebrew, apt, npm). dkit only acts on a tool that installer actually has: something you
+ * (winget, Homebrew, apt, pacman, npm). dkit only acts on a tool that installer actually has: something you
  * installed another way is left alone, with a note on how to handle it yourself.
  */
 
@@ -60,6 +60,17 @@ export function managedName(method: Method, deps: DetectDeps): string | null {
       const r = runner.which("dpkg-query") ? runner.run("dpkg-query", ["-W", "-f=${Status}", pkg]) : null;
       return r?.ok && r.stdout.includes("install ok installed") ? pkg : null;
     }
+    case "pacman": {
+      const pkg = method.packages[0];
+      const r = runner.which("pacman") ? runner.run("pacman", ["-Q", pkg]) : null;
+      return r?.ok ? pkg : null;
+    }
+    case "aur": {
+      // -Qm: installed, and not from the official repos (an AUR build).
+      const pkg = method.packages[0];
+      const r = runner.which("pacman") ? runner.run("pacman", ["-Qm", pkg]) : null;
+      return r?.ok ? pkg : null;
+    }
     case "npm":
       return npmGlobals(deps).has(method.pkg) ? method.pkg : null;
     case "script":
@@ -77,7 +88,7 @@ export function actualMethod(item: CatalogItem, deps: DetectDeps): Method | unde
 }
 
 const INSTALLER: Record<Method["type"], string> = {
-  winget: "winget", brew: "Homebrew", apt: "apt", npm: "npm", script: "its installer script",
+  winget: "winget", brew: "Homebrew", apt: "apt", pacman: "pacman", aur: "an AUR helper", npm: "npm", script: "its installer script",
   "windows-capability": "Windows", bundled: "another tool", builtin: "the OS", manual: "a download",
 };
 
@@ -119,13 +130,20 @@ export function parseAptUpgradable(text: string): Map<string, Available> {
   return out;
 }
 
+/** `pacman -Qu`: "git 2.43.0-1 -> 2.44.0-1" (ignored packages end in "[ignored]"). */
+export function parsePacmanUpgradable(text: string): Map<string, Available> {
+  const out = new Map<string, Available>();
+  for (const m of text.matchAll(/^(\S+) (\S+) -> (\S+)/gm)) out.set(m[1], { current: m[2], latest: m[3] });
+  return out;
+}
+
 function parseJsonOr<T>(text: string, fallback: T): T {
   try { return text.trim() ? (JSON.parse(text) as T) : fallback; } catch { return fallback; }
 }
 
 /**
  * Updates the installers know about, for every catalog tool they installed. Asks each installer once.
- * apt answers from its last `apt update` (refreshing needs admin rights), so it can be a little behind.
+ * apt and pacman answer from their last refresh (`apt update`, `pacman -Syu`), so they can be a little behind.
  */
 export function checkUpdates(deps: DetectDeps): { updates: UpdateInfo[]; errors: string[] } {
   const { runner, platform } = deps;
@@ -149,6 +167,10 @@ export function checkUpdates(deps: DetectDeps): { updates: UpdateInfo[]; errors:
   if (uses("apt") && runner.which("apt")) {
     lists.apt = parseAptUpgradable(runner.run("apt", ["list", "--upgradable"]).stdout);
   }
+  if (uses("pacman") && runner.which("pacman")) {
+    // Exits with 1 when nothing is out of date.
+    lists.pacman = parsePacmanUpgradable(runner.run("pacman", ["-Qu"]).stdout);
+  }
   if ((uses("npm") || items.some((x) => x.item.npmAlt)) && hasNpm(deps)) {
     // npm exits with 1 when something is outdated, but still prints the JSON.
     const data = parseJsonOr<Record<string, { current?: string; latest?: string }>>(runner.run("npm", ["outdated", "-g", "--json"]).stdout, {});
@@ -166,7 +188,7 @@ export function checkUpdates(deps: DetectDeps): { updates: UpdateInfo[]; errors:
     const keys =
       method.type === "winget" ? [method.id, ...(method.also ?? [])].map((k) => k.toLowerCase())
       : method.type === "brew" ? [brewName(method)]
-      : method.type === "apt" ? method.packages
+      : method.type === "apt" || method.type === "pacman" ? method.packages
       : method.type === "npm" ? [method.pkg] : [];
     const hit = keys.map((k) => list.get(k)).find(Boolean);
     if (hit) updates.push({ id: item.id, name: item.name, via: INSTALLER[method.type], ...hit });
@@ -176,15 +198,17 @@ export function checkUpdates(deps: DetectDeps): { updates: UpdateInfo[]; errors:
 
 // ── Plans ────────────────────────────────────────────────────
 
-/** One command to run. apt goes through sudo; scripts through their shell. */
+/** One command to run. apt and pacman go through sudo; scripts through their shell. */
 export type Step =
   | { kind: "run"; command: string; args: string[] }
   | { kind: "apt"; args: string[] }
+  | { kind: "pacman"; args: string[] }
   | { kind: "script"; shell: "powershell" | "bash"; script: string };
 
 export function describeStep(s: Step): string {
   if (s.kind === "run") return [s.command, ...s.args].join(" ");
   if (s.kind === "apt") return `sudo apt-get ${s.args.join(" ")}`;
+  if (s.kind === "pacman") return `sudo pacman ${s.args.join(" ")}`;
   return s.script;
 }
 
@@ -210,6 +234,9 @@ function uninstallStep(m: Method, name: string): Step | null {
     case "brew": return { kind: "run", command: "brew", args: ["uninstall", ...(m.cask ? ["--cask"] : []), name] };
     // No -y: apt lists everything it would remove and asks you itself.
     case "apt": return { kind: "apt", args: ["remove", ...m.packages] };
+    // No --noconfirm: pacman lists what it removes and asks you itself. AUR packages are removed the same way.
+    case "pacman":
+    case "aur": return { kind: "pacman", args: ["-R", ...m.packages] };
     case "npm": return { kind: "run", command: "npm", args: ["uninstall", "-g", m.pkg] };
     default: return null;
   }
@@ -245,6 +272,9 @@ function cannotReason(task: Task, item: CatalogItem, m: Method | undefined, deps
     case "script":
       if (task === "uninstall") return item.removeManually?.[os] ?? "It was installed with a script: remove it the way its website says.";
       return null;
+    // Arch doesn't support updating one package on its own (a partial upgrade can break other packages).
+    case "pacman": return task === "update" ? "On Arch, packages update together: run dkit update --system (sudo pacman -Syu)." : null;
+    case "aur": return task === "update" ? "AUR packages update with your AUR helper: paru -Sua or yay -Sua." : null;
     default: return null;
   }
 }
@@ -291,11 +321,28 @@ export function planMaintenance(task: Task, ids: string[], deps: DetectDeps): Ma
   return plan;
 }
 
+// ── Whole-system update (Arch) ───────────────────────────────
+
+/**
+ * Arch only supports upgrading everything at once, so this is the one way dkit updates pacman tools.
+ * Throws on other systems. AUR packages aren't included: pacman doesn't know where they come from.
+ */
+export function planSystemUpdate(deps: DetectDeps): { step: Step; notes: string[] } {
+  const { platform, runner } = deps;
+  if (platform.os !== "linux" || platform.distro !== "arch")
+    throw new Error("--system is for Arch Linux, where packages can only be updated together. Use dkit update <tools> here.");
+  const notes = ["This upgrades every package on the system from the official repos, not only dkit's tools."];
+  const helper = aurHelper(runner);
+  if (helper) notes.push(`AUR packages aren't included: update them with ${helper} -Sua.`);
+  return { step: { kind: "pacman", args: ["-Syu"] }, notes };
+}
+
 // ── Running ──────────────────────────────────────────────────
 
 export function runStep(step: Step, runner: Runner): { ok: boolean; message?: string } {
   const live = { inherit: true };
   if (step.kind === "apt") return aptGet(runner, step.args, step.args[0] !== "remove");
+  if (step.kind === "pacman") return pacman(runner, step.args);
   let r: RunResult;
   if (step.kind === "script") r = step.shell === "powershell" ? runner.powershell(step.script, live) : runner.run("bash", ["-c", step.script], live);
   else r = runner.run(step.command, step.args, live);

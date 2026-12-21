@@ -1,5 +1,5 @@
 import type { Command } from "commander";
-import { CATALOG, CATEGORIES } from "../core/catalog.js";
+import { CATALOG, CATEGORIES, methodFor } from "../core/catalog.js";
 import { detectItem } from "../core/detect.js";
 import { describeMethod } from "../adapters/methods.js";
 import { prereqLine } from "../core/engine.js";
@@ -82,13 +82,13 @@ export function registerDoctor(program: Command) {
       const os = ctx.platform.os;
       console.log(c.dim(`${"Tool".padEnd(20)} ${"id".padEnd(12)} ${"Support".padEnd(8)} How it's installed on ${os}`));
       for (const item of CATALOG) {
-        const m = item.install[os];
+        const m = methodFor(item, ctx.platform);
         let mark = "";
         if (opts.check && m?.type === "winget") {
           const r = ctx.runner.run("winget", ["show", "--id", m.id, "--exact", "--accept-source-agreements", "--disable-interactivity"]);
           mark = r.ok ? c.green(" ✓ found") : c.red(" ✗ not found in winget");
         }
-        const { level, has } = maturityOf(item, os);
+        const { level, has } = maturityOf(item, os, ctx.platform.distro);
         const support = `L${level}${has.snapshot && level < 4 ? "+S" : ""}${has.maintain && level < 5 ? "+M" : ""}`;
         const how = item.kind === "project" ? `project library: ${describePackages(item)}` : m ? describeMethod(m) : "not supported on this OS";
         console.log(`${item.name.padEnd(20)} ${c.dim(item.id.padEnd(12))} ${support.padEnd(8)} ${c.dim(how)}${mark}`);

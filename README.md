@@ -16,7 +16,7 @@ Windows (PowerShell):
 irm https://raw.githubusercontent.com/ikramawol/Devkit/main/scripts/install.ps1 | iex
 ```
 
-macOS / Linux:
+macOS / Linux (Debian, Ubuntu, Arch and their relatives):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ikramawol/Devkit/main/scripts/install.sh | bash
@@ -100,7 +100,7 @@ Not every tool is supported equally, and dkit says so. `dkit catalog` and `dkit 
 
 Today every tool is at L2 on Windows, because nothing configures tools yet (L3). Two marks show what else works:
 - `+S`: its settings move with `dkit migrate` (VS Code, Antigravity, Git, Claude Code, Node's global packages, SSH config).
-- `+M`: `dkit update` and `dkit uninstall` handle it (anything installed with winget, Homebrew, apt or npm).
+- `+M`: `dkit update` and `dkit uninstall` handle it (anything installed with winget, Homebrew, apt, pacman or npm).
 
 | Group | Tools (id) |
 |---|---|
@@ -110,7 +110,7 @@ Today every tool is at L2 on Windows, because nothing configures tools yet (L3).
 | Databases | PostgreSQL 17 (`postgresql`), pgAdmin (`pgadmin`), MongoDB (`mongodb`), MongoDB Compass (`compass`), Redis (`redis`; on Windows: Memurai, a Redis-compatible server) |
 | Tools | Docker (`docker`), Postman (`postman`), Prettier (`prettier`), ESLint (`eslint`) |
 
-Windows uses winget (plus the official Claude Code installer and npm). macOS uses Homebrew. Linux uses apt; tools with no apt package show a download link.
+Windows uses winget (plus the official Claude Code installer and npm). macOS uses Homebrew. Linux uses apt on Debian, Ubuntu and their relatives, and pacman on Arch, Manjaro and EndeavourOS; dkit reads `/etc/os-release` to tell which. Tools with no package show a download link. On Arch, tools with no official package (Flutter, MongoDB, MongoDB Compass, Postman) can come from the AUR, but only when you add `--allow-aur` (to `dkit install` or `dkit migrate restore`). AUR packages are community build scripts, so dkit runs your AUR helper (paru or yay) as you, without `--noconfirm`: you review each build script before it runs. Without the flag, those tools show their download link. Arch packages don't set up or start services the way Debian's do, so on Arch dkit also tells you the extra steps (creating PostgreSQL's database, `systemctl enable --now` for PostgreSQL, Docker and Valkey). On Arch, Redis is Valkey, the Redis-compatible fork Arch ships: it provides `redis-server` and `redis-cli`.
 
 ## Add libraries to a project
 
@@ -289,23 +289,31 @@ What's carried over:
 | `editors` | VS Code and Antigravity extensions, settings, keybindings, tasks, snippets |
 | `git` | Global Git config and global gitignore |
 | `claude` | `~/.claude` settings, CLAUDE.md, commands, agents, skills, output styles, user MCP servers |
+| `claude-history` | Claude Code chat history: every project's sessions (subagents included), project memory, and your prompt history. Encrypted backups from `dkit migrate export` only |
 | `npm` | Global npm packages |
 | `ssh` | `~/.ssh/config` (never keys) |
 | `shell` | PowerShell profile, or .bashrc/.zshrc (only restored on a matching OS) |
 
+**Claude Code chat history.** `dkit migrate export` includes it unless you add `--no-claude-history`. It's left out of unencrypted backups, because transcripts can contain secrets from tool output, and out of snapshots and sync, because it can be hundreds of MB. Claude Code files each project's sessions under the project's folder path, so on restore:
+
+- Each project moves from your old home folder to the new one (`C:\Users\me\code\api` → `/Users/me/code/api`), and the paths recorded in its sessions are updated to match. Projects elsewhere: `--map-path "D:\work=/Users/me/work"` (repeatable).
+- Choose which projects to restore, including those marked “prompts only”. DevKit keeps existing sessions and memory files and merges only the selected projects’ prompts into your local history without duplicates.
+- Then open the project and run `claude --resume`. If the project folder isn't on the new machine yet, clone it to that path first.
+- Not carried over: login credentials (sign in again), file-rewind snapshots (they point at the old machine's files), and live session state.
+
 Moving between Windows, macOS and Linux:
 
-- **Tools:** reinstalled with the new OS's installer (winget ↔ Homebrew ↔ apt). Tools with no installer there are listed for you to install.
+- **Tools:** reinstalled with the new OS's installer (winget ↔ Homebrew ↔ apt/pacman). Tools with no installer there are listed for you to install.
 - **Shell profile:** a PowerShell profile can't run on macOS or Linux, and a .bashrc/.zshrc can't run on Windows. dkit converts environment variables and simple aliases into `~/.dkit/converted/profile.sh` (or `profile.ps1`), and tells you the one line to add to your own profile to load it. Anything more complex is left out and counted, not guessed.
 - **Git:** `core.autocrlf` becomes the new OS's usual setting (`true` on Windows, `input` elsewhere). Windows-only editors like Notepad++ aren't set on macOS or Linux.
 - **MCP servers and settings that point at the old OS's folders** (like `C:\Tools\mcp.exe`) are listed for you instead of being applied.
 
-On Linux, apt installs use `sudo`, or run directly when you're root (in containers, for example). Inside WSL, Windows programs on the PATH (`/mnt/c/...`) don't count as Linux tools, except VS Code and Antigravity, which you use from Windows.
+On Linux, apt and pacman installs use `sudo`, or run directly when you're root (in containers, for example). On Arch, VS Code settings are read from and written to `~/.config/Code - OSS` when that's the folder in use (Arch's `code` package). Inside WSL, Windows programs on the PATH (`/mnt/c/...`) don't count as Linux tools, except VS Code and Antigravity, which you use from Windows.
 
 Safety rules:
 
 - Secret values (tokens, API keys, passwords) are replaced with `<REDACTED>` on export, including keys set in your shell profile (`$env:OPENAI_API_KEY = "..."`, `export GITHUB_TOKEN=...`); restore tells you which to fill back in
-- Never exported: SSH private keys, login sessions, Claude credentials, chat history, database data
+- Never exported: SSH private keys, login sessions, Claude credentials, database data. Claude Code chat history only goes into encrypted `dkit migrate export` backups
 - Every file that would be overwritten is copied to `*.dkit-backup-<time>` first
 - Every file has a checksum; a damaged backup is refused
 - Paths from the old OS (like `C:\Tools\vim.exe` on Linux) are flagged instead of applied
@@ -332,7 +340,7 @@ dkit snapshot unschedule [--forget-password] # turn it off (snapshots are kept)
 - **The schedule** uses the OS's own scheduler, for your user only, with no admin rights:
   - **Windows:** a Task Scheduler task "dkit snapshot". It runs hidden, and catches up after the PC was off.
   - **macOS:** a launchd agent. It catches up after sleep.
-  - **Linux:** a marked line in your crontab.
+  - **Linux:** a marked line in your crontab. Arch has no cron by default: install `cronie` (`sudo pacman -S cronie`, then `sudo systemctl enable --now cronie`).
 - **When the job fails**, the result goes to `~/.dkit/snapshots.log`, and `dkit snapshot list` shows it.
 - **If you update Node.js or reinstall dkit**, run `dkit snapshot schedule` again so the job points at the new location.
 
@@ -369,7 +377,7 @@ dkit uninstall postman        # remove a tool (asks first; --dry-run to preview)
 ```
 
 **What `dkit diagnose` looks for:**
-- **Updates** that winget, Homebrew, apt or npm know about. apt answers from its last `sudo apt update`.
+- **Updates** that winget, Homebrew, apt, pacman or npm know about. apt and pacman answer from their last refresh (`sudo apt update`, `sudo pacman -Syu`).
 - **Two copies of a tool** on PATH, and which one runs. On Windows it also catches `python` opening the Microsoft Store instead of your Python.
 - **Tools that are installed but not on PATH**, so terminals can't find them. This includes npm's global folder.
 - **PATH folders that no longer exist, or are listed twice.** On Windows it checks the saved PATH that new terminals get, not the extra folders your current shell adds.
@@ -377,8 +385,8 @@ dkit uninstall postman        # remove a tool (asks first; --dry-run to preview)
 It never changes anything. It prints what to do, and exits with code 1 if it found a problem.
 
 **How `dkit update` and `dkit uninstall` stay safe:**
-- **They use the installer the tool came from.** That's winget, Homebrew, apt or npm. Claude Code updates with `claude update`, or with npm if you installed it from npm. Something you installed another way is left alone, with a note on how to handle it yourself.
-- **Uninstall removes only the program.** Settings, projects and databases' data stay. On Linux, apt shows what it will remove and asks you itself.
+- **They use the installer the tool came from.** That's winget, Homebrew, apt, pacman or npm. On Arch, packages can only be updated together, so `dkit update --system` upgrades the whole system (`sudo pacman -Syu`) after asking; naming a pacman tool points you there. AUR packages update with your helper (`paru -Sua` or `yay -Sua`). Claude Code updates with `claude update`, or with npm if you installed it from npm. Something you installed another way is left alone, with a note on how to handle it yourself.
+- **Uninstall removes only the program.** Settings, projects and databases' data stay. On Linux, apt and pacman show what they will remove and ask you themselves.
 - **Uninstall warns about tools that would stop working**, for example Prettier without Node.js. It removes tools in a safe order.
 - **Some tools are never removed.** These are OpenSSH, Python on Linux (the system needs it), and anything that's part of the OS. For tools installed with a script, it tells you which files to delete.
 - **Project libraries aren't touched.** Use your package manager (`npm update`, `pnpm update`).
@@ -407,7 +415,7 @@ src/
   core/starters.ts      official project starters (create-next-app, create-solid, create-hono, init)
   core/stack.ts         stack recipes: built-ins, validation, save/load, install
   core/team.ts          team setups: a Git repo with stacks and a baseline (add, update, init)
-  adapters/methods.ts   winget, brew, apt, npm, scripts
+  adapters/methods.ts   winget, brew, apt, pacman, npm, scripts
   manifest/             scan this machine, the manifest format, compare and fix (dkit scan / status)
   migrate/              backup format, encrypted .dkit archive, export, inspect/compare, restore,
                         transform.ts: translating settings between OSes

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Arch Linux support**: on Arch and its relatives (Manjaro, EndeavourOS), tools install with pacman instead of apt, from the official repos. dkit tells the distro apart from `/etc/os-release`; Debian, Ubuntu and their relatives keep using apt. Updates are checked with `pacman -Qu`, and uninstall uses `pacman -R`. Arch doesn't support updating one package on its own, so the new `dkit update --system` upgrades the whole system (`sudo pacman -Syu`) after asking. VS Code installs as Arch's `code` package. Redis installs as Valkey, the Redis-compatible fork in Arch's repos (it provides `redis-server`).
+- **AUR, if you want it**: `--allow-aur` (on `dkit install` and `dkit migrate restore`) installs Flutter, MongoDB, MongoDB Compass and Postman from the AUR with paru or yay. It's off by default: AUR packages are community build scripts, and dkit never passes `--noconfirm`, so you review each one. AUR tools are found with `pacman -Qm`, removed with `pacman -R`, and updated with your helper.
+- **Postman and MongoDB Compass are found on Linux** (by their path, without starting them), so a backup from Linux includes them and restores them with Homebrew or winget.
+- **VS Code - OSS settings are migrated**: on Linux, settings in `~/.config/Code - OSS` (Arch's VS Code) are backed up and restored, so an Arch → macOS move keeps your settings, keybindings and snippets.
+- **Arch everywhere else too**: the one-line installer works on Arch (Node.js from pacman). Snapshot scheduling names Arch's cron (`cronie`) when it's missing or stopped. After installing PostgreSQL or Docker on Arch, dkit shows the steps Arch leaves to you (creating the database, starting the services).
+- **Claude Code chat history moves with you**: `dkit migrate export` now carries every project's sessions (subagent transcripts included), project memory and prompt history, gzipped inside the encrypted backup (`--no-claude-history` to leave it out; never in unencrypted backups, snapshots or sync). Restore files each project under its folder on the new machine (old home → new home, or `--map-path old=new`), updates the recorded paths so `claude --resume` finds them, lets you pick projects, and never overwrites a session that's already there. Login credentials still stay behind.
+- **Restore lists tools it can't install here** instead of leaving them out silently.
 - **One-line installer**: a single command sets up Node.js (if it's missing) and dkit on a fresh computer. `irm https://raw.githubusercontent.com/ikramawol/Devkit/main/scripts/install.ps1 | iex` on Windows, `curl -fsSL https://raw.githubusercontent.com/ikramawol/Devkit/main/scripts/install.sh | bash` on macOS and Linux. Installing with npm still works.
 
 ## 0.3.1

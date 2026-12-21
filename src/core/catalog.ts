@@ -7,6 +7,13 @@ export type Method =
   | { type: "winget"; id: string; also?: string[] }
   | { type: "brew"; formula?: string; cask?: string; tap?: string }
   | { type: "apt"; packages: string[] }
+  /** Arch Linux and its derivatives, from the official repos. */
+  | { type: "pacman"; packages: string[] }
+  /**
+   * Arch User Repository, through an AUR helper (paru or yay). Community-maintained build scripts,
+   * so only used with --allow-aur; otherwise the tool's Linux download link is shown instead.
+   */
+  | { type: "aur"; packages: string[] }
   | { type: "npm"; pkg: string }
   | { type: "script"; shell: "powershell" | "bash"; script: string }
   /** Windows optional feature that needs admin (shows a UAC prompt). */
@@ -74,6 +81,10 @@ export interface CatalogItem {
   install: Partial<Record<OS, Method>>;
   /** Used instead of install.linux inside WSL, when the Linux way would clash with the Windows side (Docker Desktop). */
   wslInstall?: Method;
+  /** Used instead of install.linux on Arch-based distros (pacman package names often differ from apt's). */
+  archInstall?: Method;
+  /** Extra notes on Arch, where packages don't set up or start services for you the way Debian's do. */
+  archNotes?: string[];
   /** Other catalog ids that must be installed first. */
   requires?: Partial<Record<OS, string[]>> & { all?: string[] };
   /** OS setup that must be in place first (Windows features, WSL, ...). Checked by `doctor`, set up by `install`. */
@@ -90,9 +101,21 @@ export interface CatalogItem {
   keepOn?: Partial<Record<OS, string>>;
 }
 
-/** The installer dkit uses for this tool here. In WSL some tools come from Windows instead (Docker Desktop). */
-export function methodFor(item: CatalogItem, platform: PlatformInfo): Method | undefined {
-  return (platform.wsl && item.wslInstall) || item.install[platform.os];
+/**
+ * The installer dkit uses for this tool here. In WSL some tools come from Windows instead (Docker Desktop);
+ * on Arch, pacman replaces apt. An apt install with no Arch equivalent counts as unavailable there.
+ */
+export function methodFor(item: CatalogItem, platform: Pick<PlatformInfo, "os" | "wsl" | "distro">): Method | undefined {
+  if (platform.wsl && item.wslInstall) return item.wslInstall;
+  const m = item.install[platform.os];
+  if (platform.os === "linux" && platform.distro === "arch") return item.archInstall ?? (m?.type === "apt" ? undefined : m);
+  return m;
+}
+
+/** What to tell someone after installing it here: its notes, plus Arch's extra steps on Arch. */
+export function notesFor(item: CatalogItem, platform: Pick<PlatformInfo, "os" | "distro">): string[] {
+  const arch = platform.os === "linux" && platform.distro === "arch" ? item.archNotes ?? [] : [];
+  return [...(item.notes ?? []), ...arch];
 }
 
 const npmGlobal = (pkg: string) => ({ windows: { type: "npm", pkg }, macos: { type: "npm", pkg }, linux: { type: "npm", pkg } }) as const;
@@ -112,6 +135,7 @@ export const CATALOG: CatalogItem[] = [
       macos: { type: "brew", formula: "git" },
       linux: { type: "apt", packages: ["git"] },
     },
+    archInstall: { type: "pacman", packages: ["git"] },
   },
   {
     id: "git-bash",
@@ -145,6 +169,7 @@ export const CATALOG: CatalogItem[] = [
       macos: { type: "builtin" },
       linux: { type: "apt", packages: ["openssh-client"] },
     },
+    archInstall: { type: "pacman", packages: ["openssh"] },
     keepOn: {
       windows: "It's part of Windows: remove it in Settings → System → Optional features if you really want to.",
       linux: "Git, servers and many other tools need the SSH client, so dkit won't remove it.",
@@ -163,6 +188,7 @@ export const CATALOG: CatalogItem[] = [
       macos: { type: "brew", formula: "gh" },
       linux: { type: "apt", packages: ["gh"] },
     },
+    archInstall: { type: "pacman", packages: ["github-cli"] },
     notes: ["Sign in with: gh auth login"],
   },
 
@@ -180,6 +206,7 @@ export const CATALOG: CatalogItem[] = [
       macos: { type: "brew", formula: "node" },
       linux: { type: "apt", packages: ["nodejs", "npm"] },
     },
+    archInstall: { type: "pacman", packages: ["nodejs", "npm"] },
   },
   {
     id: "python",
@@ -194,7 +221,8 @@ export const CATALOG: CatalogItem[] = [
       macos: { type: "brew", formula: "python" },
       linux: { type: "apt", packages: ["python3", "python3-pip", "python3-venv"] },
     },
-    keepOn: { linux: "Linux itself runs on Python 3 (removing it can break the desktop and apt), so dkit won't remove it." },
+    archInstall: { type: "pacman", packages: ["python", "python-pip"] },
+    keepOn: { linux: "Linux itself runs on Python 3 (removing it can break the desktop and the package manager), so dkit won't remove it." },
   },
   {
     id: "pnpm",
@@ -248,6 +276,7 @@ export const CATALOG: CatalogItem[] = [
       macos: { type: "brew", formula: "go" },
       linux: { type: "apt", packages: ["golang-go"] },
     },
+    archInstall: { type: "pacman", packages: ["go"] },
     notes: ["Open a new terminal so `go` is on your PATH."],
   },
   {
@@ -262,6 +291,7 @@ export const CATALOG: CatalogItem[] = [
       macos: { type: "brew", cask: "flutter" },
       linux: { type: "manual", url: "https://docs.flutter.dev/get-started/install/linux" },
     },
+    archInstall: { type: "aur", packages: ["flutter-bin"] },
     requires: { all: ["git"] },
     notes: ["Run `flutter doctor` to see what else your platform needs (Android Studio, Xcode, Chrome...)."],
   },
@@ -285,6 +315,8 @@ export const CATALOG: CatalogItem[] = [
       macos: { type: "brew", cask: "visual-studio-code" },
       linux: { type: "manual", url: "https://code.visualstudio.com/download" },
     },
+    // Arch's open-source build: same `code` command and extensions, settings in ~/.config/Code - OSS.
+    archInstall: { type: "pacman", packages: ["code"] },
   },
   {
     id: "antigravity",
@@ -354,6 +386,12 @@ export const CATALOG: CatalogItem[] = [
       macos: { type: "brew", formula: "postgresql@17" },
       linux: { type: "apt", packages: ["postgresql"] },
     },
+    archInstall: { type: "pacman", packages: ["postgresql"] },
+    // Debian's package creates the database cluster and starts the server; Arch's does neither.
+    archNotes: [
+      "On Arch, create the database once: sudo -iu postgres initdb -D /var/lib/postgres/data",
+      "Then start it now and at every boot: sudo systemctl enable --now postgresql",
+    ],
     notes: ["Set or check the `postgres` user's password before using it. Data is NOT migrated: use pg_dump."],
   },
   {
@@ -381,6 +419,7 @@ export const CATALOG: CatalogItem[] = [
       macos: { type: "brew", tap: "mongodb/brew", formula: "mongodb-community" },
       linux: { type: "manual", url: "https://www.mongodb.com/docs/manual/administration/install-on-linux/" },
     },
+    archInstall: { type: "aur", packages: ["mongodb-bin"] },
     notes: ["Data is NOT migrated: use mongodump / mongorestore."],
   },
   {
@@ -389,12 +428,14 @@ export const CATALOG: CatalogItem[] = [
     kind: "machine",
     description: "Graphical tool for browsing and querying MongoDB.",
     category: "Databases",
-    detect: { paths: { windows: ["%LOCALAPPDATA%\\MongoDBCompass\\MongoDBCompass.exe", "%ProgramFiles%\\MongoDB Compass\\MongoDBCompass.exe"], macos: ["/Applications/MongoDB Compass.app"] } },
+    // Linux: checked by path, not run (it's an Electron app: --version can open its window).
+    detect: { paths: { windows: ["%LOCALAPPDATA%\\MongoDBCompass\\MongoDBCompass.exe", "%ProgramFiles%\\MongoDB Compass\\MongoDBCompass.exe"], macos: ["/Applications/MongoDB Compass.app"], linux: ["/usr/bin/mongodb-compass"] } },
     install: {
       windows: { type: "winget", id: "MongoDB.Compass.Full" },
       macos: { type: "brew", cask: "mongodb-compass" },
       linux: { type: "manual", url: "https://www.mongodb.com/try/download/compass" },
     },
+    archInstall: { type: "aur", packages: ["mongodb-compass-bin"] },
   },
   {
     id: "redis",
@@ -414,6 +455,12 @@ export const CATALOG: CatalogItem[] = [
       macos: { type: "brew", formula: "redis" },
       linux: { type: "apt", packages: ["redis-server"] },
     },
+    // Arch's official repos have no Redis: Valkey (a Redis fork) provides it, redis-server and redis-cli included.
+    archInstall: { type: "pacman", packages: ["valkey"] },
+    archNotes: [
+      "On Arch this is Valkey, a Redis-compatible fork (it provides redis-server and redis-cli).",
+      "Start it now and at every boot: sudo systemctl enable --now valkey",
+    ],
     notes: [
       "It listens on localhost:6379. Windows (Memurai) and Linux start it as a service; on macOS run `brew services start redis`.",
     ],
@@ -432,6 +479,8 @@ export const CATALOG: CatalogItem[] = [
       macos: { type: "brew", cask: "docker-desktop" },
       linux: { type: "apt", packages: ["docker.io"] },
     },
+    archInstall: { type: "pacman", packages: ["docker"] },
+    archNotes: ["On Arch, start Docker now and at every boot: sudo systemctl enable --now docker"],
     // In WSL, Docker Desktop on Windows provides `docker`: turn on Settings → Resources → WSL integration for this distro.
     wslInstall: { type: "manual", url: "Docker Desktop → Settings → Resources → WSL integration → turn on this distro (https://docs.docker.com/desktop/features/wsl/)" },
     prereqs: {
@@ -454,12 +503,14 @@ export const CATALOG: CatalogItem[] = [
     kind: "machine",
     description: "App for building and testing HTTP APIs.",
     category: "Tools",
-    detect: { paths: { windows: ["%LOCALAPPDATA%\\Postman\\Postman.exe"], macos: ["/Applications/Postman.app"] } },
+    // Linux: checked by path, not run (it's an Electron app: --version can open its window).
+    detect: { paths: { windows: ["%LOCALAPPDATA%\\Postman\\Postman.exe"], macos: ["/Applications/Postman.app"], linux: ["/usr/bin/postman", "/opt/postman/Postman"] } },
     install: {
       windows: { type: "winget", id: "Postman.Postman" },
       macos: { type: "brew", cask: "postman" },
       linux: { type: "manual", url: "https://www.postman.com/downloads/" },
     },
+    archInstall: { type: "aur", packages: ["postman-bin"] },
     notes: ["Sign in to Postman to sync your collections."],
   },
   {

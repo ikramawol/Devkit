@@ -95,7 +95,10 @@ export function schedule(w: When, cmd: DkitCommand, runner: Runner, platform: Pl
   }
 
   // Linux: cron. % is special in crontab and quotes would break the line, so such paths are refused.
-  if (!runner.which("crontab")) throw new Error("Scheduling needs cron. Install it (Ubuntu/Debian: sudo apt install cron) and try again.");
+  const arch = platform.distro === "arch";
+  // Arch has no cron by default; its cron is cronie, and so is the service.
+  if (!runner.which("crontab"))
+    throw new Error(`Scheduling needs cron. Install it (${arch ? "Arch: sudo pacman -S cronie, then sudo systemctl enable --now cronie" : "Ubuntu/Debian: sudo apt install cron"}) and try again.`);
   for (const p of [cmd.node, cmd.script]) if (/["%\n]/.test(p)) throw new Error(`Can't schedule: the path ${p} has characters cron can't handle.`);
   const uid = process.getuid?.() ?? 1000;
   // The keyring is reached over your session's D-Bus, which cron jobs don't get by default.
@@ -104,7 +107,7 @@ export function schedule(w: When, cmd: DkitCommand, runner: Runner, platform: Pl
   if (!r.ok) throw new Error(`Couldn't update your crontab: ${r.stderr || r.error}`);
   const notes: string[] = [];
   if (platform.wsl) notes.push("In WSL, cron only runs while WSL is running, and the cron service may be off: start it with sudo service cron start.");
-  else if (!runner.run("pgrep", ["-x", "cron"]).ok && !runner.run("pgrep", ["-x", "crond"]).ok) notes.push("The cron service doesn't seem to be running: start it with sudo systemctl enable --now cron");
+  else if (!runner.run("pgrep", ["-x", "cron"]).ok && !runner.run("pgrep", ["-x", "crond"]).ok) notes.push(`The cron service doesn't seem to be running: start it with sudo systemctl enable --now ${arch ? "cronie" : "cron"}`);
   notes.push("cron doesn't catch up: if the computer is off at that time, that day's snapshot is skipped.");
   return { where: "your crontab (crontab -l)", notes };
 }

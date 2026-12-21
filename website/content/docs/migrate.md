@@ -40,23 +40,31 @@ What's carried over:
 | `editors` | VS Code and Antigravity extensions, settings, keybindings, tasks, snippets |
 | `git` | Global Git config and global gitignore |
 | `claude` | `~/.claude` settings, CLAUDE.md, commands, agents, skills, output styles, user MCP servers |
+| `claude-history` | Claude Code chat history: every project's sessions (subagents included), project memory, and your prompt history. Encrypted backups from `dkit migrate export` only |
 | `npm` | Global npm packages |
 | `ssh` | `~/.ssh/config` (never keys) |
 | `shell` | PowerShell profile, or .bashrc/.zshrc (only restored on a matching OS) |
 
+**Claude Code chat history.** `dkit migrate export` includes it unless you add `--no-claude-history`. It's left out of unencrypted backups, because transcripts can contain secrets from tool output, and out of snapshots and sync, because it can be hundreds of MB. Claude Code files each project's sessions under the project's folder path, so on restore:
+
+- Each project moves from your old home folder to the new one (`C:\Users\me\code\api` → `/Users/me/code/api`), and the paths recorded in its sessions are updated to match. Projects elsewhere: `--map-path "D:\work=/Users/me/work"` (repeatable).
+- Choose which projects to restore, including those marked “prompts only”. DevKit keeps existing sessions and memory files and merges only the selected projects’ prompts into your local history without duplicates.
+- Then open the project and run `claude --resume`. If the project folder isn't on the new machine yet, clone it to that path first.
+- Not carried over: login credentials (sign in again), file-rewind snapshots (they point at the old machine's files), and live session state.
+
 Moving between Windows, macOS and Linux:
 
-- **Tools:** reinstalled with the new OS's installer (winget ↔ Homebrew ↔ apt). Tools with no installer there are listed for you to install.
+- **Tools:** reinstalled with the new OS's installer (winget ↔ Homebrew ↔ apt/pacman). Tools with no installer there are listed for you to install.
 - **Shell profile:** a PowerShell profile can't run on macOS or Linux, and a .bashrc/.zshrc can't run on Windows. dkit converts environment variables and simple aliases into `~/.dkit/converted/profile.sh` (or `profile.ps1`), and tells you the one line to add to your own profile to load it. Anything more complex is left out and counted, not guessed.
 - **Git:** `core.autocrlf` becomes the new OS's usual setting (`true` on Windows, `input` elsewhere). Windows-only editors like Notepad++ aren't set on macOS or Linux.
 - **MCP servers and settings that point at the old OS's folders** (like `C:\Tools\mcp.exe`) are listed for you instead of being applied.
 
-On Linux, apt installs use `sudo`, or run directly when you're root (in containers, for example). Inside WSL, Windows programs on the PATH (`/mnt/c/...`) don't count as Linux tools, except VS Code and Antigravity, which you use from Windows.
+On Linux, apt and pacman installs use `sudo`, or run directly when you're root (in containers, for example). On Arch, VS Code settings are read from and written to `~/.config/Code - OSS` when that's the folder in use (Arch's `code` package). Inside WSL, Windows programs on the PATH (`/mnt/c/...`) don't count as Linux tools, except VS Code and Antigravity, which you use from Windows.
 
 Safety rules:
 
 - Secret values (tokens, API keys, passwords) are replaced with `<REDACTED>` on export, including keys set in your shell profile (`$env:OPENAI_API_KEY = "..."`, `export GITHUB_TOKEN=...`); restore tells you which to fill back in
-- Never exported: SSH private keys, login sessions, Claude credentials, chat history, database data
+- Never exported: SSH private keys, login sessions, Claude credentials, database data. Claude Code chat history only goes into encrypted `dkit migrate export` backups
 - Every file that would be overwritten is copied to `*.dkit-backup-<time>` first
 - Every file has a checksum; a damaged backup is refused
 - Paths from the old OS (like `C:\Tools\vim.exe` on Linux) are flagged instead of applied

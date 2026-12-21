@@ -1,8 +1,8 @@
 import path from "node:path";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import type { PlatformInfo } from "../core/platform.js";
 import { editorSettingsOnWindows, editorUserDir } from "../core/platform.js";
-import { getItem } from "../core/catalog.js";
+import { getItem, methodFor } from "../core/catalog.js";
 import { installTools, type EngineContext } from "../core/engine.js";
 import { runMethod } from "../adapters/methods.js";
 import type { Select } from "../utils/prompt.js";
@@ -10,11 +10,12 @@ import { c } from "../utils/logger.js";
 import { EDITORS, installExtensions } from "./editors.js";
 import { NPM_NAME, listNpmGlobals, readGitConfig } from "../manifest/discover.js";
 import { convertProfile, convertedProfileTarget, transformGit } from "./transform.js";
+import { claudeProjectDir, mergePromptHistory, pathMapper, projectPrompts, rewritePaths } from "./claude-history.js";
 import {
   type Backup, type BundledFile, REDACTED, bundleFile, foreignPaths, unbundle, writeWithBackup,
 } from "./bundle.js";
 
-export const SECTIONS = ["tools", "apps", "editors", "git", "claude", "npm", "ssh", "shell"] as const;
+export const SECTIONS = ["tools", "apps", "editors", "git", "claude", "claude-history", "npm", "ssh", "shell"] as const;
 export type Section = (typeof SECTIONS)[number];
 
 export const SECTION_LABELS: Record<Section, string> = {
@@ -23,6 +24,7 @@ export const SECTION_LABELS: Record<Section, string> = {
   editors: "VS Code / Antigravity extensions and settings",
   git: "Git config",
   claude: "Claude Code settings, commands, agents, skills, MCP servers",
+  "claude-history": "Claude Code chat history (sessions, project memory, prompts)",
   npm: "Global npm packages",
   ssh: "SSH config (not keys)",
   shell: "Shell profile",
@@ -31,6 +33,8 @@ export const SECTION_LABELS: Record<Section, string> = {
 export interface RestoreContext extends EngineContext {
   select: Select;
   sections: Section[];
+  /** --map-path old=new: where projects from the old machine are now (for Claude Code history). */
+  mapPaths?: [string, string][];
 }
 
 export interface RestoreReport {
@@ -55,6 +59,7 @@ export function availableSections(b: Backup, platform: PlatformInfo): Section[] 
     editors: b.editors.length > 0,
     git: b.git.config.length > 0 || !!b.git.excludesFile,
     claude: b.claude.files.length > 0 || Object.keys(b.claude.mcpServers).length > 0,
+    "claude-history": !!b.claudeHistory && (b.claudeHistory.projects.length > 0 || !!b.claudeHistory.history),
     npm: b.npmGlobals.length > 0,
     ssh: !!b.ssh.config,
     shell: b.shell.length > 0,
@@ -84,7 +89,10 @@ export async function restoreBackup(b: Backup, ctx: RestoreContext): Promise<Res
   // ── Tools ────────────────────────────────────────────────
   if (want("tools")) {
     log.info(c.bold("\nTools"));
-    const usable = b.tools.filter((id) => getItem(id)?.install[platform.os]);
+    // On Arch, an apt-only tool has no installer: it's listed for you instead.
+    const usable = b.tools.filter((id) => { const i = getItem(id); return i && methodFor(i, platform); });
+    const skipped = b.tools.filter((id) => getItem(id) && !usable.includes(id));
+    if (skipped.length) report.notes.push(`No automatic installer on this OS for: ${skipped.map((id) => getItem(id)!.name).join(", ")}. Install them yourself.`);
     const chosen = await ctx.select(
       "Which tools should be installed on this machine?",
       usable.map((id) => ({ value: id, name: getItem(id)!.name, checked: true })),
@@ -221,6 +229,60 @@ export async function restoreBackup(b: Backup, ctx: RestoreContext): Promise<Res
       }
     }
     report.notes.push("Claude Code: run `claude` and sign in again (logins are never copied).");
+  }
+
+  // ── Claude Code chat history ─────────────────────────────
+  // Only ever adds: a session or memory file that's already here is left alone.
+  if (want("claude-history") && b.claudeHistory) {
+    log.info(c.bold("\nClaude Code chat history"));
+    const h = b.claudeHistory;
+    const mapper = pathMapper(h, platform, ctx.mapPaths);
+    const projectsDir = path.join(platform.home, ".claude", "projects");
+    const prompts = h.history ? [...projectPrompts(unbundle(h.history))] : [];
+    const projects = new Map(h.projects.map((p) => [p.path, p]));
+    for (const { project } of prompts) {
+      if (!projects.has(project)) projects.set(project, { path: project, files: [] });
+    }
+    const placed = [...projects.values()].map((p) => ({ p, to: mapper.map(p.path) }));
+    const unplaced = placed.filter((x) => !x.to);
+    if (unplaced.length)
+      report.notes.push(`Claude Code history: no place on this machine for ${unplaced.map((x) => x.p.path).join(", ")}. Restore again with --map-path "<old>=<new>".`);
+    const sessions = (p: { files: BundledFile[] }) => p.files.filter((f) => /^[^/]+\.jsonl$/.test(f.path)).length;
+    const chosen = new Set(await ctx.select(
+      "Which projects' chat history should be restored?",
+      placed.filter((x) => x.to).map(({ p, to }) => ({
+        value: p.path, checked: true,
+        name: `${to}${to !== p.path ? c.dim(`  (was ${p.path})`) : ""}  ${c.dim(p.files.length ? `${sessions(p)} session(s)` : "prompts only")}`,
+      })),
+    ));
+    let added = 0, kept = 0;
+    for (const { p, to } of placed) {
+      if (!to || !chosen.has(p.path) || !p.files.length) continue;
+      const dir = path.join(projectsDir, claudeProjectDir(to));
+      for (const f of p.files) {
+        const target = path.join(dir, ...f.path.split("/"));
+        if (existsSync(target)) { kept++; continue; }
+        const buf = f.path.endsWith(".jsonl") ? rewritePaths(unbundle(f), "cwd", mapper) : unbundle(f);
+        writeWithBackup(target, buf, stamp, dryRun);
+        report.written.push(target);
+        added++;
+      }
+      log.ok(`${to}: ${sessions(p)} session(s)${p.files.some((f) => f.path.startsWith("memory/")) ? " + memory" : ""}${dryRun ? c.dim(" (dry run)") : ""}`);
+      if (!existsSync(to)) report.notes.push(`Claude Code history for ${to} is ready, but that folder isn't on this machine yet. Clone or copy the project there (or restore again with --map-path).`);
+    }
+    if (kept) log.info(c.dim(`  ${kept} file(s) were already here and left as they are.`));
+    // Match source paths before remapping, even if two projects share a destination.
+    const selected = prompts.filter(({ project }) => chosen.has(project) && mapper.map(project));
+    if (selected.length) {
+      const target = path.join(platform.home, ".claude", "history.jsonl");
+      const existing = existsSync(target) ? readFileSync(target) : null;
+      const incoming = Buffer.from(selected.map(({ line }) => line).join("\n"));
+      const merged = mergePromptHistory(existing, rewritePaths(incoming, "project", mapper));
+      const outcome = writeWithBackup(target, merged, stamp, dryRun);
+      if (outcome !== "unchanged") { report.written.push(target); log.ok(`Prompt history merged${dryRun ? c.dim(" (dry run)") : ""}`); }
+      if (outcome === "replaced") report.backedUp.push(target);
+    }
+    if (added && !dryRun) report.notes.push("Claude Code: open a restored project and run `claude --resume` to pick up a past session.");
   }
 
   // ── npm globals ──────────────────────────────────────────

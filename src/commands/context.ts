@@ -9,6 +9,8 @@ import { systemRunner } from "../utils/run.js";
 export interface CommonOpts {
   dryRun?: boolean;
   yes?: boolean;
+  /** Arch: allow installs from the AUR. */
+  allowAur?: boolean;
 }
 
 export interface ProjectOpts {
@@ -24,6 +26,7 @@ export function makeContext(opts: CommonOpts): EngineContext & { select: ReturnT
     confirm: makeConfirm({ yes: opts.yes }),
     select: makeSelect({ yes: opts.yes }),
     dryRun: !!opts.dryRun,
+    allowAur: !!opts.allowAur,
   };
 }
 

@@ -1,5 +1,5 @@
 import type { Command } from "commander";
-import { CATALOG, CATEGORIES } from "../core/catalog.js";
+import { CATALOG, CATEGORIES, methodFor } from "../core/catalog.js";
 import { detectItem } from "../core/detect.js";
 import { installTools } from "../core/engine.js";
 import { checkPrereqs, type PrereqCheck } from "../core/prereqs.js";
@@ -16,6 +16,7 @@ export function registerInstall(program: Command) {
     .command("install [tools...]")
     .description("Install developer tools, or add libraries to a project. No names = pick from a checklist.")
     .option("--all", "install every machine tool in the catalog")
+    .option("--allow-aur", "Arch: install tools with no official package from the AUR (community build scripts; needs paru or yay)")
     .option("-p, --project <folder>", "project to add libraries to (default: the current folder)")
     .option("--pm <name>", "package manager for the project: npm, pnpm, yarn or bun (default: from its lockfile)")
     .option("--dry-run", "show the plan without changing anything")
@@ -55,7 +56,7 @@ export function registerInstall(program: Command) {
               continue;
             }
             const s = detectItem(item, ctx);
-            const method = item.install[ctx.platform.os];
+            const method = methodFor(item, ctx.platform);
             // An installed tool that's missing what it needs to run can still be picked, to set that up.
             const needsSetup = s.installed && checkPrereqs(item, ctx.platform.os, ctx.runner, cache).some((p) => !p.ok);
             choices.push({
