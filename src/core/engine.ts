@@ -3,7 +3,7 @@ import type { Logger } from "../utils/logger.js";
 import type { Confirm } from "../utils/prompt.js";
 import { c } from "../utils/logger.js";
 import { addToUserPath, describeMethod, runMethod } from "../adapters/methods.js";
-import { CATALOG, getItem, requiresFor, type CatalogItem } from "./catalog.js";
+import { CATALOG, getItem, methodFor, notesFor, requiresFor, type CatalogItem } from "./catalog.js";
 import { clearWingetCache, detectItem, type DetectDeps, type ToolStatus } from "./detect.js";
 import { checkPrereqs, describeFix, fixPrereq, type FixResult, type PrereqCheck } from "./prereqs.js";
 import {
@@ -20,6 +20,8 @@ export interface ProjectTarget {
 }
 
 export interface EngineContext extends DetectDeps, ProjectTarget {
+  /** Arch: install from the AUR when there's no official package (--allow-aur). */
+  allowAur?: boolean;
   log: Logger;
   confirm: Confirm;
   dryRun: boolean;
@@ -62,7 +64,7 @@ export interface InstallReport {
 
 const pendingPrereqs = (plan: InstallPlan, id: string) => (plan.prereqs[id] ?? []).filter((p) => !p.ok);
 
-export function buildPlan(ids: string[], ctx: DetectDeps & ProjectTarget): InstallPlan {
+export function buildPlan(ids: string[], ctx: DetectDeps & ProjectTarget & { allowAur?: boolean }): InstallPlan {
   const os = ctx.platform.os;
   const plan: InstallPlan = {
     toInstall: [], addedDeps: [], alreadyInstalled: [], manual: [], unknown: [], prereqs: {}, repair: [], blocked: [],
@@ -119,9 +121,14 @@ export function buildPlan(ids: string[], ctx: DetectDeps & ProjectTarget): Insta
 
     visitDeps(requiresFor(item, os));
 
-    const method = (ctx.platform.wsl && item.wslInstall) || item.install[os];
+    const method = methodFor(item, ctx.platform);
     if (!method) return void plan.manual.push({ item, url: "not available for this OS yet" });
     if (method.type === "manual") return void plan.manual.push({ item, url: method.url });
+    // AUR packages are community build scripts: only with consent. Otherwise, the usual download link.
+    if (method.type === "aur" && !ctx.allowAur) {
+      const link = item.install.linux?.type === "manual" ? `${item.install.linux.url}, or ` : "";
+      return void plan.manual.push({ item, url: `${link}from the AUR (${method.packages.join(" ")}): add --allow-aur` });
+    }
     plan.toInstall.push(item);
   };
 
@@ -140,7 +147,6 @@ export function prereqLine(p: PrereqCheck): string {
 
 export function printPlan(plan: InstallPlan, ctx: EngineContext) {
   const { log } = ctx;
-  const os = ctx.platform.os;
   for (const s of plan.alreadyInstalled) log.ok(`${s.name} ${c.dim(s.version ?? "already installed")}`);
 
   for (const item of plan.blocked) {
@@ -158,7 +164,7 @@ export function printPlan(plan: InstallPlan, ctx: EngineContext) {
     log.info(c.bold("\nWill install:"));
     for (const item of plan.toInstall) {
       const dep = plan.addedDeps.includes(item.id) ? c.yellow(" (needed by another tool)") : "";
-      log.info(`  • ${item.name}${dep}  ${c.dim(describeMethod(item.install[os]!))}`);
+      log.info(`  • ${item.name}${dep}  ${c.dim(describeMethod(methodFor(item, ctx.platform)!))}`);
     }
   }
   if (plan.projectAdd.length && plan.project) {
@@ -272,7 +278,7 @@ export async function executePlan(plan: InstallPlan, ctx: EngineContext): Promis
     }
 
     log.step(`Installing ${item.name}…`);
-    const res = runMethod(item.install[platform.os]!, runner);
+    const res = runMethod(methodFor(item, platform)!, runner);
     if (!res.ok) {
       log.error(`${item.name}: ${res.message ?? "failed"}`);
       report.results.push({ id: item.id, name: item.name, outcome: "failed", message: res.message });
@@ -296,7 +302,7 @@ export async function executePlan(plan: InstallPlan, ctx: EngineContext): Promis
     if (outcome === "unverified") log.warn(`${item.name}: installer finished, but it isn't visible yet (may need a restart or new terminal)`);
     else log.ok(`${item.name} ${after.version ?? ""}`);
     report.results.push({ id: item.id, name: item.name, outcome });
-    for (const n of item.notes ?? []) report.notes.push(`${item.name}: ${n}`);
+    for (const n of notesFor(item, platform)) report.notes.push(`${item.name}: ${n}`);
   }
 
   // ── Project resources, now that the package manager is surely installed ──

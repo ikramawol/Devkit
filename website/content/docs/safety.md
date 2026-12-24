@@ -26,7 +26,7 @@ Installing commands show a plan, ask you to confirm, install, then verify the re
 - The password cannot be recovered.
 - A damaged or tampered file is refused, not half-restored.
 - Secret values (tokens, API keys, passwords) are replaced with `<REDACTED>` on export, including keys set in your shell profile. Restore tells you which to fill back in.
-- Never exported: SSH private keys, login sessions, Claude credentials, chat history, database data.
+- Never exported: SSH private keys, login sessions, Claude credentials, database data. Claude Code chat history only goes into encrypted `dkit migrate export` backups.
 - Every file that would be overwritten is copied to `*.dkit-backup-<time>` first.
 - Paths from the old OS are flagged instead of applied.
 

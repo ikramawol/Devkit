@@ -2,7 +2,8 @@ import type { Command } from "commander";
 import { CATALOG, getItem } from "../core/catalog.js";
 import { diagnose, type Finding } from "../maintain/diagnose.js";
 import {
-  checkUpdates, describeStep, executeMaintenance, planMaintenance, type MaintainPlan, type MaintainResult, type UpdateInfo,
+  checkUpdates, describeStep, executeMaintenance, planMaintenance, planSystemUpdate, runStep,
+  type MaintainPlan, type MaintainResult, type UpdateInfo,
 } from "../maintain/maintain.js";
 import { c, type Logger } from "../utils/logger.js";
 import { makeContext, type CommonOpts } from "./context.js";
@@ -55,7 +56,7 @@ export function registerMaintain(program: Command) {
   program
     .command("diagnose")
     .description("Find what's wrong or out of date: updates, duplicate installs, PATH mistakes (read-only)")
-    .option("--offline", "skip the update check (it asks winget/Homebrew/apt/npm, which can take a while)")
+    .option("--offline", "skip the update check (it asks winget/Homebrew/apt/pacman/npm, which can take a while)")
     .option("--json", "output JSON")
     .action((opts: { offline?: boolean; json?: boolean }) => {
       const ctx = makeContext({});
@@ -94,11 +95,23 @@ export function registerMaintain(program: Command) {
     .command("update [tools...]")
     .description("Update installed tools with the installer they came from. No names = pick from the ones with updates")
     .option("--all", "update every tool that has an update")
+    .option("--system", "Arch: upgrade the whole system (sudo pacman -Syu), the only supported way to update pacman packages")
     .option("--dry-run", "show the plan without changing anything")
     .option("-y, --yes", "don't ask for confirmation")
     .addHelpText("after", `\nTools: ${machineIds().join(", ")}\n\nExamples:\n  dkit update\n  dkit update git node\n  dkit update --all --dry-run`)
-    .action(async (tools: string[], opts: CommonOpts & { all?: boolean }) => {
+    .action(async (tools: string[], opts: CommonOpts & { all?: boolean; system?: boolean }) => {
       const ctx = makeContext(opts);
+      if (opts.system) {
+        const { step, notes } = planSystemUpdate(ctx);
+        ctx.log.info(c.bold("Will run: ") + describeStep(step));
+        for (const n of notes) ctx.log.info(c.dim(`  • ${n}`));
+        if (ctx.dryRun) return ctx.log.info(c.dim("\n[dry-run] nothing was changed"));
+        if (!(await ctx.confirm("\nUpgrade the whole system?"))) return ctx.log.warn("Cancelled. Nothing was changed.");
+        const r = runStep(step, ctx.runner);
+        if (r.ok) ctx.log.ok("System upgraded.");
+        else { ctx.log.error(r.message ?? "pacman -Syu failed"); process.exitCode = 1; }
+        return;
+      }
       let ids = tools.map((t) => t.toLowerCase());
       let updates = new Map<string, UpdateInfo>();
 
@@ -154,6 +167,13 @@ export function registerMaintain(program: Command) {
       }
       ctx.log.info(c.dim("\nOnly the programs are removed. Settings, projects and databases' data stay where they are."));
       if (ctx.dryRun) return ctx.log.info(c.dim("[dry-run] nothing was changed"));
+      // apt and pacman list what they'd remove and ask (no -y/--noconfirm on purpose): that needs a terminal, even with --yes.
+      const asks = plan.ready.filter((r) => r.step.kind === "apt" || r.step.kind === "pacman");
+      if (asks.length && !process.stdin.isTTY) {
+        ctx.log.error(`${asks.map((r) => r.item.name).join(", ")}: the package manager shows what it removes and asks you first, so run this in a terminal, or run it yourself: ${asks.map((r) => describeStep(r.step)).join("; ")}`);
+        process.exitCode = 1;
+        return;
+      }
       const names = plan.ready.map((r) => r.item.name).join(", ");
       if (!(await ctx.confirm(`\nUninstall ${names}?`))) return ctx.log.warn("Cancelled. Nothing was changed.");
       const results = executeMaintenance(plan, ctx);

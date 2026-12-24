@@ -1,5 +1,5 @@
 import type { Method } from "../core/catalog.js";
-import type { Runner } from "../utils/run.js";
+import type { Runner, RunResult } from "../utils/run.js";
 
 export interface MethodResult {
   ok: boolean;
@@ -19,17 +19,25 @@ export let isRoot = () => process.getuid?.() === 0;
 export function setIsRoot(fn: () => boolean) { isRoot = fn; }
 
 /**
+ * A system package manager as root, or through sudo. Returns a runner for it, or why it can't run.
+ * As root (containers, fresh servers) there's often no sudo, and none is needed.
+ */
+function asAdmin(runner: Runner, cmd: string, args: string[]): ((a: string[]) => RunResult) | MethodResult {
+  const live = { inherit: true };
+  if (!runner.which(cmd)) return { ok: false, manual: true, message: `${cmd} not found; use your distro's package manager` };
+  const root = isRoot();
+  if (!root && !runner.which("sudo"))
+    return { ok: false, manual: true, message: `needs admin rights: run as root, or install sudo (then: sudo ${cmd} ${args.join(" ")})` };
+  return (a: string[]) => (root ? runner.run(cmd, a, live) : runner.run("sudo", [cmd, ...a], live));
+}
+
+/**
  * apt-get as root, or through sudo. With `refresh`, runs `apt-get update` first (once per dkit run).
  * Output is shown live, and apt can ask questions (uninstall doesn't pass -y, so apt shows what it removes).
  */
 export function aptGet(runner: Runner, args: string[], refresh = true): MethodResult {
-  const live = { inherit: true };
-  if (!runner.which("apt-get")) return { ok: false, manual: true, message: "apt-get not found; use your distro's package manager" };
-  // As root (containers, fresh servers) there's often no sudo, and none is needed.
-  const root = isRoot();
-  if (!root && !runner.which("sudo"))
-    return { ok: false, manual: true, message: `needs admin rights: run as root, or install sudo (then: sudo apt-get ${args.join(" ")})` };
-  const apt = (a: string[]) => (root ? runner.run("apt-get", a, live) : runner.run("sudo", ["apt-get", ...a], live));
+  const apt = asAdmin(runner, "apt-get", args);
+  if (typeof apt !== "function") return apt;
   if (refresh && !aptUpdated) {
     apt(["update"]);
     aptUpdated = true;
@@ -38,12 +46,43 @@ export function aptGet(runner: Runner, args: string[], refresh = true): MethodRe
   return r.ok ? { ok: true } : { ok: false, message: r.error ?? `apt-get exited with ${r.code}` };
 }
 
+/**
+ * pacman as root, or through sudo. There's no separate refresh step: on Arch, syncing the package
+ * list without upgrading everything (`pacman -Sy`) is a partial upgrade, which can break the system.
+ * Installs use the package list from your last `pacman -Syu`. Removal asks you itself (no --noconfirm).
+ */
+export function pacman(runner: Runner, args: string[]): MethodResult {
+  const run = asAdmin(runner, "pacman", args);
+  if (typeof run !== "function") return run;
+  const r = run(args);
+  return r.ok ? { ok: true } : { ok: false, message: r.error ?? `pacman exited with ${r.code}` };
+}
+
+/** The AUR helper to use: paru, then yay. dkit doesn't install one for you. */
+export function aurHelper(runner: Runner): "paru" | "yay" | null {
+  return runner.which("paru") ? "paru" : runner.which("yay") ? "yay" : null;
+}
+
+/**
+ * Build and install AUR packages with paru or yay, as you (helpers refuse to build as root and
+ * ask for sudo themselves). No --noconfirm: the helper shows each build script for you to review.
+ */
+export function aurInstall(runner: Runner, packages: string[]): MethodResult {
+  const helper = aurHelper(runner);
+  if (!helper) return { ok: false, manual: true, message: "needs an AUR helper (paru or yay): https://wiki.archlinux.org/title/AUR_helpers" };
+  if (isRoot()) return { ok: false, manual: true, message: `AUR packages can't be built as root: run dkit as your normal user (then: ${helper} -S ${packages.join(" ")})` };
+  const r = runner.run(helper, ["-S", "--needed", ...packages], { inherit: true });
+  return r.ok ? { ok: true } : { ok: false, message: r.error ?? `${helper} exited with ${r.code}` };
+}
+
 /** Human-readable form of what a method will do, for plans and --dry-run. */
 export function describeMethod(m: Method): string {
   switch (m.type) {
     case "winget": return `winget install --id ${m.id}`;
     case "brew": return `brew install ${m.cask ? `--cask ${m.cask}` : m.formula}`;
     case "apt": return `sudo apt-get install ${m.packages.join(" ")}`;
+    case "pacman": return `sudo pacman -S --needed ${m.packages.join(" ")}`;
+    case "aur": return `paru/yay -S --needed ${m.packages.join(" ")} (AUR, you review the build script)`;
     case "npm": return `npm install -g ${m.pkg}`;
     case "script": return m.script;
     case "windows-capability": return `Add-WindowsCapability ${m.name} (admin prompt)`;
@@ -77,6 +116,10 @@ export function runMethod(m: Method, runner: Runner): MethodResult {
     }
     case "apt":
       return aptGet(runner, ["install", "-y", ...m.packages]);
+    case "pacman":
+      return pacman(runner, ["-S", "--needed", "--noconfirm", ...m.packages]);
+    case "aur":
+      return aurInstall(runner, m.packages);
     case "npm": {
       const r = runner.run("npm", ["install", "-g", m.pkg], live);
       return r.ok ? { ok: true } : { ok: false, message: r.error ?? `npm exited with ${r.code}` };

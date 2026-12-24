@@ -26,6 +26,6 @@ dkit snapshot unschedule [--forget-password] # turn it off (snapshots are kept)
 - **The schedule** uses the OS's own scheduler, for your user only, with no admin rights:
   - **Windows:** a Task Scheduler task "dkit snapshot". It runs hidden, and catches up after the PC was off.
   - **macOS:** a launchd agent. It catches up after sleep.
-  - **Linux:** a marked line in your crontab.
+  - **Linux:** a marked line in your crontab. Arch has no cron by default: install `cronie` (`sudo pacman -S cronie`, then `sudo systemctl enable --now cronie`).
 - **When the job fails**, the result goes to `~/.dkit/snapshots.log`, and `dkit snapshot list` shows it.
 - **If you update Node.js or reinstall dkit**, run `dkit snapshot schedule` again so the job points at the new location.

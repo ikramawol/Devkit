@@ -104,6 +104,11 @@ export function printInspect(file: string, info: BackupFileInfo, b: Backup, log:
   const mcp = Object.keys(b.claude.mcpServers);
   if (b.claude.files.length || mcp.length)
     log.info(`${c.bold("Claude Code")}: ${b.claude.files.length} files${mcp.length ? `, MCP servers: ${mcp.join(", ")}` : ""}`);
+  const h = b.claudeHistory;
+  if (h) {
+    const sessions = h.projects.reduce((n, p) => n + p.files.filter((f) => /^[^/]+\.jsonl$/.test(f.path)).length, 0);
+    log.info(`${c.bold("Claude Code history")}: ${h.projects.length} projects, ${sessions} sessions${h.history ? ", prompt history" : ""} ${c.dim(`(${short(h.projects.map((p) => p.path), 3)})`)}`);
+  }
   if (b.npmGlobals.length) log.info(`${c.bold("Global npm packages")}: ${short(b.npmGlobals)}`);
   if (b.ssh.config) log.info(`${c.bold("SSH")}: config only ${c.dim("(never keys)")}`);
   for (const s of b.shell) log.info(`${c.bold("Shell")}: ${s.kind} profile ${c.dim(s.file.path)}`);

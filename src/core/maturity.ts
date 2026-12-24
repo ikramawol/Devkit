@@ -1,5 +1,5 @@
-import type { OS } from "./platform.js";
-import type { CatalogItem } from "./catalog.js";
+import type { LinuxFamily, OS } from "./platform.js";
+import { methodFor, type CatalogItem } from "./catalog.js";
 
 /**
  * How far dkit's support for a resource goes, on one OS. Worked out from what the
@@ -21,9 +21,9 @@ export interface Maturity {
   has: Record<Capability, boolean>;
 }
 
-export function maturityOf(item: CatalogItem, os: OS): Maturity {
+export function maturityOf(item: CatalogItem, os: OS, distro?: LinuxFamily): Maturity {
   const { command, commandOn, paths } = item.detect;
-  const method = item.install[os];
+  const method = methodFor(item, { os, distro });
   // Project resources work the same everywhere: found in package.json, added with the package manager.
   const projectPkgs = item.kind === "project" && !!(item.packages?.deps?.length || item.packages?.dev?.length);
   const has: Record<Capability, boolean> = {
@@ -36,7 +36,7 @@ export function maturityOf(item: CatalogItem, os: OS): Maturity {
     configure: false, // no resource applies settings yet
     snapshot: !!item.snapshot?.length,
     // `dkit update` and `dkit uninstall` both work through this installer (scripts can't be uninstalled for you).
-    maintain: !!method && ["winget", "brew", "apt", "npm"].includes(method.type) && !item.keepOn?.[os],
+    maintain: !!method && ["winget", "brew", "apt", "pacman", "aur", "npm"].includes(method.type) && !item.keepOn?.[os],
   };
   let level = 0;
   for (const l of LEVELS) {

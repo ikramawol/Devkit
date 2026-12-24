@@ -52,7 +52,8 @@ function stdio(opts?: RunOptions) {
 export function which(command: string): string | null {
   const r = isWindows
     ? spawnSync("where.exe", [command], { encoding: "utf8" })
-    : spawnSync("which", [command], { encoding: "utf8" });
+    // `command -v`, not `which`: minimal Arch/Fedora installs don't ship `which`.
+    : spawnSync("sh", ["-c", 'command -v -- "$1"', "sh", command], { encoding: "utf8" });
   if (r.status !== 0 || !r.stdout) return null;
   const lines = r.stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   if (!isWindows) return lines[0] ?? null;

@@ -33,7 +33,8 @@ export function registerMigrate(program: Command) {
     .option("-o, --out <file>", `where to write the backup (a folder, like a USB drive, works too)`)
     .option("--no-encrypt", "don't ask for a password (anyone with the file can read your settings)")
     .option("-f, --force", "overwrite the file if it exists")
-    .action(async (opts: { out?: string; encrypt: boolean; force?: boolean }) => {
+    .option("--no-claude-history", "leave out Claude Code chat history and project memory")
+    .action(async (opts: { out?: string; encrypt: boolean; force?: boolean; claudeHistory: boolean }) => {
       const ctx = makeContext({});
       const date = new Date().toISOString().slice(0, 10);
       const name = `dkit-backup-${ctx.platform.hostname}-${date}${BACKUP_EXT}`;
@@ -48,7 +49,10 @@ export function registerMigrate(program: Command) {
         password = await askNewPassword(makePassword(), MIN_PASSWORD);
       }
 
-      const backup = createBackup(ctx);
+      // Chat transcripts can hold secrets from tool output, so they only go into encrypted backups.
+      const backup = createBackup({ ...ctx, claudeHistory: opts.claudeHistory && !!password });
+      if (opts.claudeHistory && !password)
+        backup.notes.push("Claude Code chat history was left out because the backup isn't encrypted (transcripts can contain secrets).");
       writeBackupFile(out, backup, password);
 
       ctx.log.info(c.bold("\nBackup saved: ") + out + c.dim(`  (${password ? "encrypted" : "NOT encrypted"})`));
@@ -89,10 +93,12 @@ export function registerMigrate(program: Command) {
     .command("restore <file>")
     .description("Rebuild a setup from a backup file on this machine")
     .option("--only <sections>", `comma-separated: ${SECTIONS.join(",")}`)
+    .option("--allow-aur", "Arch: install tools with no official package from the AUR (community build scripts; needs paru or yay)")
+    .option("--map-path <old=new>", "Claude Code history: a project folder's old path and where it is now (repeatable)", collectMapPath, [])
     .option("--dry-run", "show everything that would change, change nothing")
     .option("-y, --yes", "accept the defaults without asking")
-    .action(async (file: string, opts: CommonOpts & { only?: string }) => {
-      const ctx = makeContext(opts);
+    .action(async (file: string, opts: CommonOpts & { only?: string; mapPath: [string, string][] }) => {
+      const ctx = { ...makeContext(opts), mapPaths: opts.mapPath };
       const { backup } = await openBackup(file);
       ctx.log.info(c.bold(`Backup from ${backup.source.hostname} (${backup.source.os}), ${backup.createdAt.slice(0, 10)}`));
       await runRestore(backup, ctx, opts.only);
@@ -110,7 +116,14 @@ export function printBackupComparison(backup: Backup, ctx: Ctx & { project?: Pro
 }
 
 /** Pick sections → confirm → restore → report. Used by `migrate restore` and `sync pull`. Returns false if nothing was done. */
-export async function runRestore(backup: Backup, ctx: Ctx, only?: string): Promise<boolean> {
+/** --map-path "C:\Users\me\code=/Users/me/code": split on the first = (folder names with = are rare). */
+function collectMapPath(value: string, all: [string, string][]): [string, string][] {
+  const i = value.indexOf("=");
+  if (i <= 0 || i === value.length - 1) throw new Error(`--map-path needs old=new, got "${value}"`);
+  return [...all, [value.slice(0, i), value.slice(i + 1)]];
+}
+
+export async function runRestore(backup: Backup, ctx: Ctx & { mapPaths?: [string, string][] }, only?: string): Promise<boolean> {
   if (backup.source.os !== ctx.platform.os)
     ctx.log.info(c.yellow(`Moving from ${backup.source.os} to ${ctx.platform.os}: tools are installed with this OS's installers.`));
 
@@ -121,9 +134,10 @@ export async function runRestore(backup: Backup, ctx: Ctx, only?: string): Promi
     const bad = sections.filter((s) => !SECTIONS.includes(s));
     if (bad.length) throw new Error(`Unknown section(s): ${bad.join(", ")}`);
   } else {
+    // Other apps can be anything; a shell profile runs code at every terminal start. Both are opt-in.
     sections = (await ctx.select(
       "What should be restored?",
-      available.map((s) => ({ value: s, name: SECTION_LABELS[s], checked: s !== "apps" })),
+      available.map((s) => ({ value: s, name: SECTION_LABELS[s], checked: s !== "apps" && s !== "shell" })),
     )) as Section[];
   }
   if (!sections.length) { ctx.log.info("Nothing selected."); return false; }

@@ -31,8 +31,9 @@ test("support level is worked out from the catalog entry", () => {
 
   assert.equal(maturityOf(getItem("git-bash")!, "windows").level, 2, "found by path, comes with Git");
   assert.equal(maturityOf(getItem("postman")!, "windows").level, 2);
-  // On Linux dkit can neither find Postman nor install it: say so, don't pretend.
-  assert.equal(maturityOf(getItem("postman")!, "linux").level, 0);
+  // On Debian dkit can find Postman (by path) but not install it: say so, don't pretend.
+  assert.equal(maturityOf(getItem("postman")!, "linux").level, 1);
+  assert.equal(maturityOf(getItem("postman")!, "linux", "arch").level, 2, "Arch: from the AUR");
   assert.equal(levelLabel(0), "Level 0 · Not supported");
 });
 

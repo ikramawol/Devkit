@@ -9,6 +9,7 @@ import { CATALOG } from "../core/catalog.js";
 import { scanEnvironment } from "../manifest/manifest.js";
 import { listExtensions, readGitConfig, shellProfiles } from "../manifest/discover.js";
 import { EDITORS, EDITOR_DIRS, EDITOR_FILES } from "./editors.js";
+import { collectClaudeHistory } from "./claude-history.js";
 import {
   type Backup, type BundledFile, bundleFile, collectDir, redactJson, redactJsonc, redactShell,
 } from "./bundle.js";
@@ -18,6 +19,11 @@ export interface ExportDeps {
   platform: PlatformInfo;
   log: Logger;
   exists?: (p: string) => boolean;
+  /**
+   * Include Claude Code chat history and project memory (`dkit migrate export`, encrypted only:
+   * transcripts can hold secrets from tool output). Snapshots and sync leave it out.
+   */
+  claudeHistory?: boolean;
 }
 
 const read = (p: string) => (existsSync(p) ? readFileSync(p) : null);
@@ -136,6 +142,20 @@ export function createBackup(deps: ExportDeps): Backup {
     log.ok(`Claude Code: ${claude.files.length} files, ${Object.keys(claude.mcpServers).length} MCP servers`);
   }
 
+  // 5b. Claude Code chat history and project memory, if asked for.
+  let claudeHistory: Backup["claudeHistory"];
+  if (deps.claudeHistory) {
+    log.step("Reading Claude Code chat history");
+    const r = collectClaudeHistory(platform);
+    if (r.tooBig) notes.push("Claude Code chat history is too big for one backup, so it was left out. Delete old sessions in ~/.claude/projects, or copy that folder yourself.");
+    else if (r.history) {
+      claudeHistory = r.history;
+      const sessions = r.history.projects.reduce((n, p) => n + p.files.filter((f) => /^[^/]+\.jsonl$/.test(f.path)).length, 0);
+      log.ok(`Claude Code history: ${r.history.projects.length} projects, ${sessions} sessions${r.history.history ? ", prompt history" : ""}`);
+    }
+    if (r.unknown.length) notes.push(`Claude Code history: ${r.unknown.length} project folder(s) left out because their project path isn't recorded (${r.unknown.slice(0, 3).join(", ")}${r.unknown.length > 3 ? ", ..." : ""}).`);
+  }
+
   // 6. Global npm packages (other than ones the catalog installs).
   const npmGlobals = manifest.npmGlobals;
   if (npmGlobals.length) log.ok(`${npmGlobals.length} global npm packages`);
@@ -166,6 +186,7 @@ export function createBackup(deps: ExportDeps): Backup {
     editors,
     git,
     claude,
+    ...(claudeHistory ? { claudeHistory } : {}),
     npmGlobals,
     ssh,
     shell,

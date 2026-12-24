@@ -6,38 +6,40 @@ order: 2
 
 # Supported tools
 
-Every tool dkit can install, with the installer it uses on each OS. "Manual" means dkit shows you the official download link instead of installing the tool itself. On WSL, Docker is set up through Docker Desktop's WSL integration instead of apt.
+Every tool dkit can install, with the installer it uses on each OS. "Manual" means dkit shows you the official download link instead of installing the tool itself. On WSL, Docker is set up through Docker Desktop's WSL integration instead of apt. On Arch and its relatives dkit uses pacman. "AUR" means the tool comes from the AUR only when you add `--allow-aur` (with paru or yay, reviewing each build script); without it, it's a manual download.
 
 ## Machine tools (24)
 
-| Group | Tool | id | Windows | macOS | Linux |
-|---|---|---|---|---|---|
-| Essentials | Git | `git` | winget | brew | apt |
-| Essentials | Git Bash | `git-bash` | comes with Git | built in | built in |
-| Essentials | OpenSSH | `openssh` | Windows feature (admin prompt) | built in | apt |
-| Essentials | GitHub CLI | `gh` | winget | brew | apt |
-| Languages | Node.js + npm | `node` | winget (LTS) | brew | apt |
-| Languages | Python | `python` | winget (3.13) | brew | apt (+pip, venv) |
-| Languages | pnpm | `pnpm` | npm -g | npm -g | npm -g |
-| Languages | Yarn | `yarn` | npm -g | npm -g | npm -g |
-| Languages | Bun | `bun` | winget | brew | official script |
-| Languages | Go | `go` | winget | brew | apt (golang-go) |
-| Languages | Flutter | `flutter` | manual (official SDK) | brew cask | manual (official SDK) |
-| Editors and AI | VS Code | `vscode` | winget | brew cask | manual download |
-| Editors and AI | Antigravity | `antigravity` | winget | manual | manual |
-| Editors and AI | Claude Code | `claude` | official script | official script | official script |
-| Editors and AI | Codex CLI | `codex` | npm -g | npm -g | npm -g |
-| Databases | PostgreSQL 17 | `postgresql` | winget | brew | apt |
-| Databases | pgAdmin | `pgadmin` | winget | brew cask | manual |
-| Databases | MongoDB | `mongodb` | winget | brew | manual |
-| Databases | MongoDB Compass | `compass` | winget | brew cask | manual |
-| Databases | Redis | `redis` | winget (Memurai, Redis-compatible) | brew | apt (redis-server) |
-| Tools | Docker | `docker` | winget (Docker Desktop) | brew cask | apt (docker.io) |
-| Tools | Postman | `postman` | winget | brew cask | manual |
-| Tools | Prettier | `prettier` | npm -g | npm -g | npm -g |
-| Tools | ESLint | `eslint` | npm -g | npm -g | npm -g |
+| Group | Tool | id | Windows | macOS | Debian / Ubuntu | Arch |
+|---|---|---|---|---|---|---|
+| Essentials | Git | `git` | winget | brew | apt | pacman |
+| Essentials | Git Bash | `git-bash` | comes with Git | built in | built in | built in |
+| Essentials | OpenSSH | `openssh` | Windows feature (admin prompt) | built in | apt | pacman (openssh) |
+| Essentials | GitHub CLI | `gh` | winget | brew | apt | pacman (github-cli) |
+| Languages | Node.js + npm | `node` | winget (LTS) | brew | apt | pacman |
+| Languages | Python | `python` | winget (3.13) | brew | apt (+pip, venv) | pacman (+pip) |
+| Languages | pnpm | `pnpm` | npm -g | npm -g | npm -g | npm -g |
+| Languages | Yarn | `yarn` | npm -g | npm -g | npm -g | npm -g |
+| Languages | Bun | `bun` | winget | brew | official script | official script |
+| Languages | Go | `go` | winget | brew | apt (golang-go) | pacman (go) |
+| Languages | Flutter | `flutter` | manual (official SDK) | brew cask | manual (official SDK) | AUR (flutter-bin) |
+| Editors and AI | VS Code | `vscode` | winget | brew cask | manual download | pacman (code, open-source build) |
+| Editors and AI | Antigravity | `antigravity` | winget | manual | manual | manual |
+| Editors and AI | Claude Code | `claude` | official script | official script | official script | official script |
+| Editors and AI | Codex CLI | `codex` | npm -g | npm -g | npm -g | npm -g |
+| Databases | PostgreSQL 17 | `postgresql` | winget | brew | apt | pacman |
+| Databases | pgAdmin | `pgadmin` | winget | brew cask | manual | manual |
+| Databases | MongoDB | `mongodb` | winget | brew | manual | AUR (mongodb-bin) |
+| Databases | MongoDB Compass | `compass` | winget | brew cask | manual | AUR (mongodb-compass-bin) |
+| Databases | Redis | `redis` | winget (Memurai, Redis-compatible) | brew | apt (redis-server) | pacman (valkey, Redis-compatible) |
+| Tools | Docker | `docker` | winget (Docker Desktop) | brew cask | apt (docker.io) | pacman (docker) |
+| Tools | Postman | `postman` | winget | brew cask | manual | AUR (postman-bin) |
+| Tools | Prettier | `prettier` | npm -g | npm -g | npm -g | npm -g |
+| Tools | ESLint | `eslint` | npm -g | npm -g | npm -g | npm -g |
 
 > **Redis on Windows.** Redis has no official Windows build, so dkit installs Memurai Developer, a free Redis-compatible server for development. It listens on `localhost:6379` like Redis.
+
+> **Services on Arch.** Arch packages don't set up or start services the way Debian's do. After installing PostgreSQL or Docker, dkit shows the steps: creating PostgreSQL's database (`initdb`) and `sudo systemctl enable --now` for each. The same goes for Valkey, Arch's Redis.
 
 ## Project libraries (19)
 

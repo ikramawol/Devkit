@@ -1,5 +1,5 @@
 import type { Command } from "commander";
-import { CATALOG, getItem, requiresFor, type CatalogItem } from "../core/catalog.js";
+import { CATALOG, getItem, methodFor, notesFor, requiresFor, type CatalogItem } from "../core/catalog.js";
 import { detectItem } from "../core/detect.js";
 import { prereqLine } from "../core/engine.js";
 import { LEVELS, levelLabel, maturityOf } from "../core/maturity.js";
@@ -40,7 +40,7 @@ export function registerInfo(program: Command) {
       const isProject = item.kind === "project";
       const { project } = isProject ? resolveProject({}) : { project: undefined };
       const status = isProject ? (project ? detectInProject(item, project) : undefined) : detectItem(item, ctx);
-      const maturity = maturityOf(item, os);
+      const maturity = maturityOf(item, os, ctx.platform.distro);
       const prereqs = checkPrereqs(item, os, ctx.runner);
       const requires = requiresFor(item, os);
 
@@ -49,7 +49,7 @@ export function registerInfo(program: Command) {
           id: item.id, name: item.name, kind: item.kind, category: item.category, description: item.description,
           status, maturity: { os, ...maturity },
           prereqs: prereqs.map(({ key, label, ok, fixable }) => ({ key, label, ok, fixable })),
-          requires, snapshot: item.snapshot ?? [], install: item.install, notes: item.notes ?? [],
+          requires, snapshot: item.snapshot ?? [], install: item.install, notes: notesFor(item, ctx.platform),
         }, null, 2));
         return;
       }
@@ -67,7 +67,7 @@ export function registerInfo(program: Command) {
       if (requires.length) line("Requires", requires.map((r) => getItem(r)?.name ?? r).join(", "));
 
       console.log(`\n${c.bold(`Support on ${os}:`)} ${levelLabel(maturity.level)}`);
-      const method = item.install[os];
+      const method = methodFor(item, ctx.platform);
       for (const l of LEVELS) {
         let detail: string = l.means;
         if (l.key === "install" && method) detail = describeMethod(method);
@@ -91,9 +91,10 @@ export function registerInfo(program: Command) {
         console.log(`  ${o.padEnd(8)} ${m ? describeMethod(m) : c.dim("not supported")}  ${c.dim(levelLabel(maturityOf(item, o).level))}`);
       }
 
-      if (item.notes?.length) {
+      const notes = notesFor(item, ctx.platform);
+      if (notes.length) {
         console.log(`\n${c.bold("Notes")}`);
-        for (const n of item.notes) console.log(`  • ${n}`);
+        for (const n of notes) console.log(`  • ${n}`);
       }
       if (!status?.installed) {
         const hint = isProject && !project ? c.dim("  (inside your project, or add --project <folder>)") : "";

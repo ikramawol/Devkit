@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { OS } from "../core/platform.js";
-import { CATALOG, getItem, type Method } from "../core/catalog.js";
+import { CATALOG, getItem, methodFor, type Method } from "../core/catalog.js";
 import { detectItem, type DetectDeps } from "../core/detect.js";
 import { ALL_PACKAGE_MANAGERS, detectInProject, type PackageManager, type ProjectInfo } from "../core/project.js";
 import { EDITORS } from "../migrate/editors.js";
@@ -196,6 +196,8 @@ export function upgradeHint(m: Method | undefined): string | undefined {
     case "brew": return `brew upgrade ${m.cask ?? m.formula}`;
     case "npm": return `npm install -g ${m.pkg}@latest`;
     case "apt": return `sudo apt-get install --only-upgrade ${m.packages.join(" ")}`;
+    case "pacman": return "sudo pacman -Syu";
+    case "aur": return "paru -Sua (or yay -Sua)";
     default: return undefined;
   }
 }
@@ -281,7 +283,7 @@ export function compareManifest(m: Manifest, deps: CompareDeps): Comparison {
     const item = getItem(id);
     if (!item || item.kind !== "machine") return { id, name: id, state: "unknown", want };
     const s = detectItem(item, deps);
-    const method = item.install[platform.os];
+    const method = methodFor(item, platform);
     if (!s.installed) return { id, name: item.name, state: method ? "missing" : "unavailable", want };
     if (want && s.version && compareVersions(s.version, want) < 0)
       return { id, name: item.name, state: "older", have: s.version, want, hint: upgradeHint(method) };

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, copyFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { gunzipSync, gzipSync } from "node:zlib";
 import type { OS } from "../core/platform.js";
 import type { Manifest } from "../manifest/manifest.js";
 
@@ -8,7 +9,10 @@ import type { Manifest } from "../manifest/manifest.js";
 export interface BundledFile {
   path: string;
   base64: string;
+  /** Of the original bytes, even when gzipped. */
   sha256: string;
+  /** `base64` holds gzipped bytes (big text files: Claude Code chat history). */
+  gzip?: true;
 }
 
 export interface EditorBackup {
@@ -32,6 +36,8 @@ export interface Backup {
   editors: EditorBackup[];
   git: { config: [string, string][]; excludesFile?: BundledFile };
   claude: { files: BundledFile[]; mcpServers: Record<string, unknown> };
+  /** Claude Code chat history and project memory. Only in `dkit migrate export` backups, and only encrypted ones. */
+  claudeHistory?: ClaudeHistoryBackup;
   npmGlobals: string[];
   ssh: { config?: BundledFile };
   shell: { kind: "powershell" | "bash" | "zsh"; file: BundledFile }[];
@@ -41,20 +47,44 @@ export interface Backup {
   manifest?: Manifest;
 }
 
+/** One project's Claude Code data: `files` are relative to its ~/.claude/projects/<folder>. */
+export interface ClaudeProjectHistory {
+  /** The project folder on the old machine (as Claude Code recorded it). */
+  path: string;
+  /** Sessions (<id>.jsonl), subagent transcripts (<id>/subagents/...), memory (memory/...). */
+  files: BundledFile[];
+}
+
+export interface ClaudeHistoryBackup {
+  /** The old machine's home folder, to move projects under the new one. */
+  home: string;
+  projects: ClaudeProjectHistory[];
+  /** ~/.claude/history.jsonl: your prompts, for the up-arrow and search. */
+  history?: BundledFile;
+}
+
 export const sha256 = (buf: Buffer) => createHash("sha256").update(buf).digest("hex");
 
 export function bundleFile(relPath: string, buf: Buffer): BundledFile {
   return { path: relPath.split(path.sep).join("/"), base64: buf.toString("base64"), sha256: sha256(buf) };
 }
 
+/** Like bundleFile, but gzipped inside the backup: chat transcripts are large and compress about 10×. */
+export function bundleFileGz(relPath: string, buf: Buffer): BundledFile {
+  return { ...bundleFile(relPath, buf), base64: gzipSync(buf).toString("base64"), gzip: true };
+}
+
 export function unbundle(f: BundledFile): Buffer {
-  const buf = Buffer.from(f.base64, "base64");
+  let buf = Buffer.from(f.base64, "base64");
+  if (f.gzip) {
+    try { buf = gunzipSync(buf); } catch { throw new Error(`Can't unpack ${f.path}: the backup is damaged`); }
+  }
   if (sha256(buf) !== f.sha256) throw new Error(`Checksum mismatch for ${f.path}: the backup is damaged`);
   return buf;
 }
 
 /** A copy that `writeWithBackup` left next to a file it replaced. */
-const DKIT_BACKUP_COPY = /\.dkit-backup-[\dT-]+$/;
+export const DKIT_BACKUP_COPY = /\.dkit-backup-[\dT-]+$/;
 
 /**
  * Recursively collect files under `dir`, skipping anything over `maxBytes`.

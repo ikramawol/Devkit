@@ -42,7 +42,7 @@ Update with: dkit update postman node  or `dkit update` to pick
 
 What it looks for:
 
-- **Updates** that winget, Homebrew, apt or npm know about. apt answers from its last `sudo apt update`.
+- **Updates** that winget, Homebrew, apt, pacman or npm know about. apt and pacman answer from their last refresh (`sudo apt update`, `sudo pacman -Syu`).
 - **Two copies of a tool** on PATH, and which one runs. On Windows it also catches `python` opening the Microsoft Store instead of your Python.
 - **Tools that are installed but not on PATH**, so terminals can't find them. This includes npm's global folder.
 - **PATH folders that no longer exist, or are listed twice.** On Windows it checks the saved PATH that new terminals get, not the extra folders your current shell adds.
@@ -69,7 +69,7 @@ Summary
   Updated: Postman 11.18.0 → 11.20.1
 ```
 
-- **It uses the installer the tool came from**: winget, Homebrew, apt or npm.
+- **It uses the installer the tool came from**: winget, Homebrew, apt, pacman or npm. On Arch, packages can only be updated together, so `dkit update --system` upgrades the whole system (`sudo pacman -Syu`) after asking; naming a pacman tool points you there. AUR packages update with your helper (`paru -Sua` or `yay -Sua`).
 - **Claude Code updates itself.** `dkit update claude` runs `claude update`, or npm if you installed it from npm.
 - **Something you installed another way is left alone**, with a note on how to update it yourself.
 - **Project libraries aren't touched.** Use your package manager (`npm update`, `pnpm update`).
@@ -81,7 +81,7 @@ dkit uninstall postman --dry-run   # see the plan first
 dkit uninstall postman
 ```
 
-- **Only the program is removed.** Settings, projects and databases' data stay where they are. On Linux, apt shows what it will remove and asks you itself.
+- **Only the program is removed.** Settings, projects and databases' data stay where they are. On Linux, apt and pacman show what they will remove and ask you themselves.
 - **It warns about tools that would stop working**, for example Prettier without Node.js, and removes tools in a safe order.
 - **Some tools are never removed**: OpenSSH, Python on Linux (the system needs it), and anything that's part of the OS. For tools installed with a script, dkit tells you which files to delete.
 
