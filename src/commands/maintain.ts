@@ -167,6 +167,13 @@ export function registerMaintain(program: Command) {
       }
       ctx.log.info(c.dim("\nOnly the programs are removed. Settings, projects and databases' data stay where they are."));
       if (ctx.dryRun) return ctx.log.info(c.dim("[dry-run] nothing was changed"));
+      // apt and pacman list what they'd remove and ask (no -y/--noconfirm on purpose): that needs a terminal, even with --yes.
+      const asks = plan.ready.filter((r) => r.step.kind === "apt" || r.step.kind === "pacman");
+      if (asks.length && !process.stdin.isTTY) {
+        ctx.log.error(`${asks.map((r) => r.item.name).join(", ")}: the package manager shows what it removes and asks you first, so run this in a terminal, or run it yourself: ${asks.map((r) => describeStep(r.step)).join("; ")}`);
+        process.exitCode = 1;
+        return;
+      }
       const names = plan.ready.map((r) => r.item.name).join(", ");
       if (!(await ctx.confirm(`\nUninstall ${names}?`))) return ctx.log.warn("Cancelled. Nothing was changed.");
       const results = executeMaintenance(plan, ctx);

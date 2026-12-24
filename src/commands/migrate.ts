@@ -134,9 +134,10 @@ export async function runRestore(backup: Backup, ctx: Ctx & { mapPaths?: [string
     const bad = sections.filter((s) => !SECTIONS.includes(s));
     if (bad.length) throw new Error(`Unknown section(s): ${bad.join(", ")}`);
   } else {
+    // Other apps can be anything; a shell profile runs code at every terminal start. Both are opt-in.
     sections = (await ctx.select(
       "What should be restored?",
-      available.map((s) => ({ value: s, name: SECTION_LABELS[s], checked: s !== "apps" })),
+      available.map((s) => ({ value: s, name: SECTION_LABELS[s], checked: s !== "apps" && s !== "shell" })),
     )) as Section[];
   }
   if (!sections.length) { ctx.log.info("Nothing selected."); return false; }

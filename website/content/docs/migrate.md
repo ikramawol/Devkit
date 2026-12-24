@@ -38,12 +38,12 @@ What's carried over:
 | `tools` | Every catalog tool you had, reinstalled with the new OS's installer |
 | `apps` | Other apps winget knows about (Windows → Windows, none preselected) |
 | `editors` | VS Code and Antigravity extensions, settings, keybindings, tasks, snippets |
-| `git` | Global Git config and global gitignore |
+| `git` | Global Git config and global gitignore. Settings that can run programs (hooks, editors, `!` aliases, includes) are listed separately and are off unless you pick them |
 | `claude` | `~/.claude` settings, CLAUDE.md, commands, agents, skills, output styles, user MCP servers |
 | `claude-history` | Claude Code chat history: every project's sessions (subagents included), project memory, and your prompt history. Encrypted backups from `dkit migrate export` only |
 | `npm` | Global npm packages |
 | `ssh` | `~/.ssh/config` (never keys) |
-| `shell` | PowerShell profile, or .bashrc/.zshrc (only restored on a matching OS) |
+| `shell` | PowerShell profile, or .bashrc/.zshrc (only restored on a matching OS). It runs at every terminal start, so it's off unless you pick it or pass `--only shell` |
 
 **Claude Code chat history.** `dkit migrate export` includes it unless you add `--no-claude-history`. It's left out of unencrypted backups, because transcripts can contain secrets from tool output, and out of snapshots and sync, because it can be hundreds of MB. Claude Code files each project's sessions under the project's folder path, so on restore:
 

@@ -8,7 +8,7 @@ import { runMethod } from "../adapters/methods.js";
 import type { Select } from "../utils/prompt.js";
 import { c } from "../utils/logger.js";
 import { EDITORS, installExtensions } from "./editors.js";
-import { NPM_NAME, listNpmGlobals, readGitConfig } from "../manifest/discover.js";
+import { NPM_NAME, isSafeGitSetting, listNpmGlobals, readGitConfig } from "../manifest/discover.js";
 import { convertProfile, convertedProfileTarget, transformGit } from "./transform.js";
 import { claudeProjectDir, mergePromptHistory, pathMapper, projectPrompts, rewritePaths } from "./claude-history.js";
 import {
@@ -27,8 +27,14 @@ export const SECTION_LABELS: Record<Section, string> = {
   "claude-history": "Claude Code chat history (sessions, project memory, prompts)",
   npm: "Global npm packages",
   ssh: "SSH config (not keys)",
-  shell: "Shell profile",
+  shell: "Shell profile (runs at every terminal start: review it first)",
 };
+
+/** Personal settings (left out of manifests) that can't start a program. */
+const PERSONAL_SAFE_GIT_KEY = /^(user\.(name|email|signingkey)|github\.user|core\.excludesfile)$/i;
+/** Restore sets these without asking; every other key (hooks, editors, `!` aliases, includes...) can run code and is opt-in. */
+const restoresWithoutAsking = (key: string, values: string[]) =>
+  PERSONAL_SAFE_GIT_KEY.test(key) || values.every((v) => isSafeGitSetting(key, v));
 
 export interface RestoreContext extends EngineContext {
   select: Select;
@@ -165,7 +171,7 @@ export async function restoreBackup(b: Backup, ctx: RestoreContext): Promise<Res
       // What's already set here, so identical settings are left alone (and not listed as changes).
       const current = new Map<string, string[]>();
       for (const [k, v] of readGitConfig(runner) ?? []) current.set(k.toLowerCase(), [...(current.get(k.toLowerCase()) ?? []), v]);
-      let applied = 0;
+      const pending: [string, string[]][] = [];
       for (const [key, original] of grouped) {
         // Settings that mean something else on this OS (line endings, Windows-only editors).
         const t = transformGit(key, original, b.source.os, platform.os);
@@ -178,7 +184,17 @@ export async function restoreBackup(b: Backup, ctx: RestoreContext): Promise<Res
           report.notes.push(`Git ${key} = ${values[0]} points to your old machine; set it again for this one.`);
           continue;
         }
-        applied++;
+        pending.push([key, values]);
+      }
+      const risky = pending.filter(([k, v]) => !restoresWithoutAsking(k, v));
+      const picked = new Set(risky.length ? await ctx.select(
+        "These Git settings can run programs. Pick only the ones you trust (none are selected)",
+        risky.map(([k, v]) => ({ value: k, name: `${k} = ${v.join(", ")}`, checked: false })),
+      ) : []);
+      const left = risky.filter(([k]) => !picked.has(k));
+      if (left.length) report.notes.push(`Git settings that can run programs were not set: ${left.map(([k]) => k).join(", ")}. Set them by hand if you trust them (git config --global <key> <value>).`);
+      const apply = pending.filter(([k, v]) => restoresWithoutAsking(k, v) || picked.has(k));
+      for (const [key, values] of apply) {
         if (dryRun) { log.info(`  ${c.dim("would set")} ${key} = ${values.join(", ")}`); continue; }
         if (values.length === 1) runner.run("git", ["config", "--global", key, values[0]]);
         else {
@@ -191,8 +207,8 @@ export async function restoreBackup(b: Backup, ctx: RestoreContext): Promise<Res
         write(target, b.git.excludesFile, "global gitignore");
         if (!dryRun) runner.run("git", ["config", "--global", "core.excludesfile", target.split(path.sep).join("/")]);
       }
-      if (!applied) log.ok("Git settings already match");
-      else if (!dryRun) log.ok(`${applied} Git setting(s) applied`);
+      if (!pending.length) log.ok("Git settings already match");
+      else if (apply.length && !dryRun) log.ok(`${apply.length} Git setting(s) applied`);
     }
   }
 

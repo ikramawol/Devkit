@@ -7,6 +7,7 @@ import { restoreBackup, validateBackup, SECTIONS } from "../src/migrate/restore.
 import { REDACTED, foreignPaths, redactJson, redactJsonc, redactShell } from "../src/migrate/bundle.js";
 import { editorUserDir } from "../src/core/platform.js";
 import { silentLogger } from "../src/utils/logger.js";
+import { runRestore } from "../src/commands/migrate.js";
 import { engineCtx, fakeRunner, ok, tempPlatform } from "./helpers.js";
 
 function put(file: string, content: string) {
@@ -178,4 +179,51 @@ test("export redacts the PowerShell profile and restore says what to fill in", a
   const ctx = { ...engineCtx(fakeRunner({ installed: new Set() }).runner, target), select: async () => [], sections: ["shell" as const] };
   const report = await restoreBackup(backup, ctx);
   assert.ok(report.notes.some((n) => n.includes("fill them in")));
+});
+
+test("restore: Git settings that run programs are offered separately, unchecked, and skipped by default", async () => {
+  const { platform: oldP, runner: oldR } = oldMachine();
+  const backup = validateBackup(JSON.parse(JSON.stringify(createBackup({ runner: oldR, platform: oldP, log: silentLogger }))));
+  backup.git.config.push(["core.hooksPath", "~/.githooks"], ["alias.nuke", "!rm -rf ."], ["alias.co", "checkout"], ["pull.rebase", "true"]);
+
+  const prompts: { message: string; choices: { value: string; checked?: boolean }[] }[] = [];
+  // Like --yes or a run without a terminal: only what's pre-checked.
+  const select = async (message: string, choices: { value: string; checked?: boolean }[]) => {
+    prompts.push({ message, choices });
+    return choices.filter((c) => c.checked).map((c) => c.value);
+  };
+  const { runner, calls } = fakeRunner({ installed: new Set(["git"]) });
+  const report = await restoreBackup(backup, { ...engineCtx(runner, tempPlatform("windows")), select, sections: ["git"] });
+
+  const gitPrompt = prompts.find((p) => p.choices.some((c) => c.value === "core.hooksPath"));
+  assert.ok(gitPrompt, "executable Git settings get their own question");
+  assert.ok(gitPrompt.choices.every((c) => !c.checked), "none are pre-selected");
+  assert.deepEqual(gitPrompt.choices.map((c) => c.value).sort(), ["alias.nuke", "core.hooksPath", "core.editor"].sort());
+  for (const key of ["core.hooksPath", "alias.nuke", "core.editor"]) assert.ok(!calls.some((c) => c.includes(key)), `${key} not set`);
+  for (const key of ["user.name", "alias.co", "pull.rebase"]) assert.ok(calls.some((c) => c.includes(key)), `${key} set`);
+  assert.ok(report.notes.some((n) => n.includes("core.hooksPath")), "skipped settings are listed for the user");
+});
+
+test("restore: Git settings that run programs are applied when explicitly picked", async () => {
+  const { platform: oldP, runner: oldR } = oldMachine();
+  const backup = validateBackup(JSON.parse(JSON.stringify(createBackup({ runner: oldR, platform: oldP, log: silentLogger }))));
+  backup.git.config.push(["core.hooksPath", "~/.githooks"]);
+  const { runner, calls } = fakeRunner({ installed: new Set(["git"]) });
+  const select = async (_m: string, ch: { value: string }[]) => ch.filter((c) => c.value === "core.hooksPath").map((c) => c.value);
+  await restoreBackup(backup, { ...engineCtx(runner, tempPlatform("windows")), select, sections: ["git"] });
+  assert.ok(calls.includes("git config --global core.hooksPath ~/.githooks"));
+});
+
+test("restore picker: the shell profile runs code, so it's shown but not pre-selected", async () => {
+  const { platform, runner } = oldMachine();
+  put(path.join(platform.home, "Documents", "PowerShell", "Microsoft.PowerShell_profile.ps1"), "Set-Alias g git\n");
+  const backup = validateBackup(JSON.parse(JSON.stringify(createBackup({ runner, platform, log: silentLogger }))));
+
+  let picker: { value: string; name: string; checked?: boolean }[] = [];
+  const select = async (_m: string, ch: { value: string; name: string; checked?: boolean }[]) => { picker = ch; return []; };
+  await runRestore(backup, { ...engineCtx(runner, tempPlatform("windows")), select });
+  const shell = picker.find((c) => c.value === "shell");
+  assert.ok(shell, "shell profile is offered");
+  assert.equal(shell.checked, false);
+  assert.match(shell.name, /runs/i, "label says it runs code");
 });
