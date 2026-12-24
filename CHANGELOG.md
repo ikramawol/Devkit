@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Restore keeps your Node.js version**: the Tools step shows the old machine's Node version next to this one's. When the major differs or Node is missing, pick the newest release of the same major (recommended, the `--yes` choice), the exact old release, or keep what's here. dkit installs the pick with fnm (a new catalog tool, `dkit install fnm`), asks before making it the default, offers the same major when an exact release isn't available, and installs global npm packages under it. Your shell profile isn't edited: restore prints the line to add. Backups from before dkit recorded versions are left alone (no guessing).
 - **`dkit uninstall` explains itself without a terminal**: apt and pacman ask before removing anything, so in a script or CI dkit now stops before running them, says why, and prints the command to run yourself (before, it failed with "pacman exited with 1").
 - **Works on minimal Linux installs without `which`** (fresh Arch, containers): dkit finds commands with the shell's `command -v`. Before, every pacman install there failed with "pacman not found".
 - **Restore no longer runs code you didn't pick**: Git settings that can start a program (`core.hooksPath`, `core.editor`, `!` aliases, `include.path`...) are shown in their own list with none selected, and the shell profile is unchecked in the section picker. `--yes`, runs without a terminal, and `sync pull` skip them. Pick them, or use `--only shell`, to restore them. Skipped Git settings are listed at the end.

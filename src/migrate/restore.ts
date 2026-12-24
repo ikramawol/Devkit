@@ -4,8 +4,10 @@ import type { PlatformInfo } from "../core/platform.js";
 import { editorSettingsOnWindows, editorUserDir } from "../core/platform.js";
 import { getItem, methodFor } from "../core/catalog.js";
 import { installTools, type EngineContext } from "../core/engine.js";
+import { detectItem } from "../core/detect.js";
 import { runMethod } from "../adapters/methods.js";
-import type { Select } from "../utils/prompt.js";
+import type { Choose, Select } from "../utils/prompt.js";
+import type { Runner } from "../utils/run.js";
 import { c } from "../utils/logger.js";
 import { EDITORS, installExtensions } from "./editors.js";
 import { NPM_NAME, isSafeGitSetting, listNpmGlobals, readGitConfig } from "../manifest/discover.js";
@@ -38,6 +40,8 @@ const restoresWithoutAsking = (key: string, values: string[]) =>
 
 export interface RestoreContext extends EngineContext {
   select: Select;
+  /** Pick one (Node version). Defaults to the first, recommended choice. */
+  choose?: Choose;
   sections: Section[];
   /** --map-path old=new: where projects from the old machine are now (for Claude Code history). */
   mapPaths?: [string, string][];
@@ -79,6 +83,7 @@ export async function restoreBackup(b: Backup, ctx: RestoreContext): Promise<Res
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const want = (s: Section) => ctx.sections.includes(s);
   const crossOs = b.source.os !== platform.os;
+  let nodeRuntime: NodeRuntime | null = null;
 
   const write = (target: string, f: BundledFile, label: string) => {
     const buf = unbundle(f); // throws on checksum mismatch
@@ -104,6 +109,8 @@ export async function restoreBackup(b: Backup, ctx: RestoreContext): Promise<Res
       usable.map((id) => ({ value: id, name: getItem(id)!.name, checked: true })),
     );
     if (chosen.length) await installTools(chosen, ctx);
+
+    nodeRuntime = await restoreNodeVersion(b, ctx, report);
   }
 
   // ── Other apps (Windows → Windows) ───────────────────────
@@ -305,14 +312,16 @@ export async function restoreBackup(b: Backup, ctx: RestoreContext): Promise<Res
   if (want("npm")) {
     log.info(c.bold("\nGlobal npm packages"));
     runner.refreshPath();
-    const have = listNpmGlobals(runner, platform);
+    const npm = nodeRuntime ? viaFnm(runner, nodeRuntime) : runner;
+    if (nodeRuntime) log.info(c.dim(`  with Node ${nodeRuntime.version} (fnm)`));
+    const have = listNpmGlobals(npm, platform);
     if (!have) report.notes.push("npm is not installed, so global npm packages were skipped.");
     else {
       const missing = b.npmGlobals.filter((n) => NPM_NAME.test(n) && !have.includes(n));
       if (!missing.length) log.ok("all present");
       else if (dryRun) log.info(`  ${c.dim("would run")} npm install -g ${missing.join(" ")}`);
       else {
-        const res = runner.run("npm", ["install", "-g", ...missing], { inherit: true });
+        const res = npm.run("npm", ["install", "-g", ...missing], { inherit: true });
         res.ok ? log.ok(missing.join(", ")) : log.error("npm install -g failed");
       }
     }
@@ -359,4 +368,100 @@ export async function restoreBackup(b: Backup, ctx: RestoreContext): Promise<Res
 
   report.notes.push(...b.notes);
   return report;
+}
+
+// ── Node.js version ──────────────────────────────────────────
+
+/** The Node.js restore set up with fnm, for installing global npm packages under it. */
+interface NodeRuntime { fnm: string; version: string }
+
+/** npm commands run under fnm's Node `version` instead of whatever node is on PATH. */
+function viaFnm(runner: Runner, rt: NodeRuntime): Runner {
+  return {
+    ...runner,
+    which: (cmd) => (cmd === "npm" || cmd === "node" ? rt.fnm : runner.which(cmd)),
+    run: (cmd, args = [], opts) => (cmd === "npm" ? runner.run(rt.fnm, ["exec", `--using=${rt.version}`, "npm", ...args], opts) : runner.run(cmd, args, opts)),
+  };
+}
+
+/** fnm's command (on PATH, or where it was just put), installing it first if needed. */
+async function findFnm(ctx: RestoreContext): Promise<string | null> {
+  const item = getItem("fnm")!;
+  let s = detectItem(item, ctx);
+  if (!s.installed) {
+    await installTools(["fnm"], ctx);
+    ctx.runner.refreshPath();
+    s = detectItem(item, ctx);
+  }
+  if (!s.installed) return null;
+  return s.where && s.where !== "winget" ? s.where : "fnm";
+}
+
+/** The line that turns fnm on in this OS's usual shell. dkit doesn't add it: shell profiles are yours. */
+function fnmShellSetup(os: PlatformInfo["os"], onPath: boolean): string {
+  if (os === "windows") return "add this line to your PowerShell profile (notepad $PROFILE): fnm env --use-on-cd --shell powershell | Out-String | Invoke-Expression";
+  const rc = os === "macos" ? "~/.zshrc" : "~/.bashrc";
+  const shell = os === "macos" ? "zsh" : "bash";
+  return `add ${onPath ? "this line" : "these lines"} to ${rc}: ${onPath ? "" : 'export PATH="$HOME/.local/bin:$PATH"; '}eval "$(fnm env --use-on-cd --shell ${shell})"`;
+}
+
+/**
+ * Projects can depend on Node's major version, and installers give their own default, not the old one.
+ * Offers the old major (recommended), the exact old release, or keeping what's here, and installs the pick with fnm.
+ */
+async function restoreNodeVersion(b: Backup, ctx: RestoreContext, report: RestoreReport): Promise<NodeRuntime | null> {
+  const { runner, log, dryRun, platform } = ctx;
+  const there = b.manifest?.tools.find((t) => t.id === "node")?.version; // older backups: unknown, don't guess
+  if (!there) return null;
+  runner.refreshPath();
+  const s = detectItem(getItem("node")!, ctx);
+  const here = s.installed ? s.version : undefined;
+  const major = there.split(".")[0];
+  log.info(`  Node.js: ${there} on the old machine, ${here ?? "none"} here`);
+  if (here?.split(".")[0] === major) return null;
+
+  const choose: Choose = ctx.choose ?? (async (_m, choices) => choices[0].value);
+  const pick = await choose(`Your old machine used Node.js ${there}. Which Node.js should this one use?`, [
+    { value: "major", name: `Node ${major}, newest release, with fnm (recommended: same major as before)` },
+    { value: "exact", name: `Node ${there} exactly, with fnm` },
+    { value: "keep", name: here ? `Keep Node ${here}` : "The Node.js installer's default version" },
+  ]);
+  if (pick === "keep") {
+    report.notes.push(here
+      ? `Node.js was ${there} on the old machine and is ${here} here. Projects made for Node ${major} may not run the same; run restore again and pick Node ${major} if they need it.`
+      : `Node.js ${there} was on the old machine. Installing it here gives the installer's default version, which may not be Node ${major}; check \`node --version\` if your projects need it.`);
+    return null;
+  }
+  let version = pick === "exact" ? there : major;
+  if (dryRun) {
+    log.info(`  ${c.dim("would install")} Node ${version} with fnm`);
+    report.notes.push(`Node.js: would install ${version} with fnm (old machine: ${there}, here: ${here ?? "none"}).`);
+    return null;
+  }
+
+  const fnm = await findFnm(ctx);
+  if (!fnm) {
+    report.notes.push(`Node.js ${version}: fnm couldn't be installed, so Node wasn't changed. Install fnm (https://github.com/Schniz/fnm), then: fnm install ${version}`);
+    return null;
+  }
+  log.step(`fnm install ${version}`);
+  if (!runner.run(fnm, ["install", version], { inherit: true }).ok) {
+    const alt = pick === "exact"
+      ? await choose(`Node ${there} isn't available from fnm. Use the newest Node ${major} instead?`, [
+        { value: "major", name: `Yes, Node ${major}, newest release` },
+        { value: "keep", name: "No, leave Node as it is" },
+      ])
+      : "keep";
+    if (alt !== "major" || !runner.run(fnm, ["install", major], { inherit: true }).ok) {
+      report.notes.push(`Node.js ${version} couldn't be installed with fnm, so Node wasn't changed. See what's available with: fnm ls-remote`);
+      return null;
+    }
+    report.notes.push(`Node.js ${there} isn't available from fnm, so the newest Node ${major} was installed instead.`);
+    version = major;
+  }
+  log.ok(`Node ${version} installed with fnm`);
+  if (await ctx.confirm(`Make Node ${version} the default for new terminals (fnm default ${version})?`)) runner.run(fnm, ["default", version]);
+  else report.notes.push(`Node ${version} is installed but not the default. Use it with: fnm use ${version} (or put ${version} in a project's .nvmrc).`);
+  report.notes.push(`Node.js with fnm: to have it in new terminals, ${fnmShellSetup(platform.os, !!runner.which("fnm"))}`);
+  return { fnm, version };
 }

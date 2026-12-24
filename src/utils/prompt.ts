@@ -8,6 +8,13 @@ export async function chooseOne<T extends string>(message: string, choices: { va
   return select({ message, choices });
 }
 
+export type Choose = (message: string, choices: { value: string; name: string }[]) => Promise<string>;
+
+/** Pick one. With --yes or no terminal, the first (recommended) choice is used. */
+export function makeChoose(opts: { yes?: boolean }): Choose {
+  return async (message, choices) => (opts.yes ? choices[0].value : chooseOne(message, choices));
+}
+
 export type Confirm = (question: string) => Promise<boolean>;
 
 export interface Choice {

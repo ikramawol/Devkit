@@ -3,7 +3,7 @@ import { detectPlatform } from "../core/platform.js";
 import type { EngineContext, ProjectTarget } from "../core/engine.js";
 import { PACKAGE_MANAGERS, readProject, type NodePackageManager, type PackageManager } from "../core/project.js";
 import { logger } from "../utils/logger.js";
-import { makeConfirm, makeSelect } from "../utils/prompt.js";
+import { makeChoose, makeConfirm, makeSelect } from "../utils/prompt.js";
 import { systemRunner } from "../utils/run.js";
 
 export interface CommonOpts {
@@ -18,13 +18,14 @@ export interface ProjectOpts {
   pm?: string;
 }
 
-export function makeContext(opts: CommonOpts): EngineContext & { select: ReturnType<typeof makeSelect> } {
+export function makeContext(opts: CommonOpts): EngineContext & { select: ReturnType<typeof makeSelect>; choose: ReturnType<typeof makeChoose> } {
   return {
     runner: systemRunner,
     platform: detectPlatform(),
     log: logger,
     confirm: makeConfirm({ yes: opts.yes }),
     select: makeSelect({ yes: opts.yes }),
+    choose: makeChoose({ yes: opts.yes }),
     dryRun: !!opts.dryRun,
     allowAur: !!opts.allowAur,
   };

@@ -209,6 +209,27 @@ export const CATALOG: CatalogItem[] = [
     archInstall: { type: "pacman", packages: ["nodejs", "npm"] },
   },
   {
+    id: "fnm",
+    name: "fnm (Node.js versions)",
+    kind: "machine",
+    description: "Installs and switches between Node.js versions, so each project can use the one it was made for.",
+    category: "Languages",
+    detect: {
+      command: "fnm",
+      versionArgs: ["--version"],
+      paths: { macos: ["~/.local/bin/fnm"], linux: ["~/.local/bin/fnm", "~/.local/share/fnm/fnm"] },
+    },
+    install: {
+      windows: { type: "winget", id: "Schniz.fnm" },
+      macos: { type: "brew", formula: "fnm" },
+      // --skip-shell: dkit never edits your shell profile without asking; it tells you the line to add.
+      linux: { type: "script", shell: "bash", script: 'curl -fsSL https://fnm.vercel.app/install | bash -s -- --install-dir "$HOME/.local/bin" --skip-shell' },
+    },
+    archInstall: { type: "pacman", packages: ["fnm"] },
+    removeManually: { linux: "Delete ~/.local/bin/fnm and the ~/.local/share/fnm folder (the Node versions it installed)." },
+    notes: ["Turn it on in your shell (one line in your profile): https://github.com/Schniz/fnm#shell-setup"],
+  },
+  {
     id: "python",
     name: "Python",
     kind: "machine",

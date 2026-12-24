@@ -94,12 +94,25 @@ Still open: an AUR install with paru/yay (helper review prompts), and the Arch �
 
 **First new feature.** Start with Node because DKit itself runs on Node and a successful installation can still leave projects using the wrong runtime.
 
-- [ ] Carry the version already detected in `src/manifest/manifest.ts` into optional backup metadata in `src/migrate/export.ts` and `src/migrate/bundle.ts`. Keep the existing ID list and read older backups without guessing versions.
-- [ ] Show the source version, destination version and proposed action in restore preview. Start with reporting only. Flag an existing Node 24 when the source used Node 22.
-- [ ] Support three choices for Node. **Same major** selects a compatible 22.x release, **exact** selects the recorded patch, and **latest** uses the destination default. Recommend same major when the source version is known.
-- [ ] Implement one version manager first. Ask before changing the active default. If the requested release is unavailable, report it and offer alternatives. Keep DKit runnable and restore global npm tools under the chosen runtime.
+- [x] Carry the version already detected in `src/manifest/manifest.ts` into optional backup metadata in `src/migrate/export.ts` and `src/migrate/bundle.ts`. Keep the existing ID list and read older backups without guessing versions. *(Already true: backups since 0.3 embed the scan manifest with versions.)*
+- [x] Show the source version, destination version and proposed action in restore preview. Start with reporting only. Flag an existing Node 24 when the source used Node 22.
+- [x] Support three choices for Node. **Same major** selects a compatible 22.x release, **exact** selects the recorded patch, and **latest** uses the destination default. Recommend same major when the source version is known.
+- [x] Implement one version manager first. *(fnm.)* Ask before changing the active default. If the requested release is unavailable, report it and offer alternatives. Keep DKit runnable and restore global npm tools under the chosen runtime.
 
 **Pass when** a source using 22.14.0 can restore 22.14.0 in exact mode or a 22.x release in same-major mode. Test a fresh Mac, a Mac with Node 24, an unavailable version and an older backup. Verify `node --version` in a new terminal and run a sample project’s tests.
+
+**Container test log (2026-12-24, simulated — Linux stands in for the Mac).** Branch `node-versions`. Debian 13 with Node 20.19.2 from apt, restoring the Arch backup (Node 26.15.1) with `--yes`:
+
+| Check | Result |
+| --- | --- |
+| `restore --dry-run` | "Node.js: 26.15.1 on the old machine, 20.19.2 here" and "would install Node 26 with fnm" ✓ |
+| `restore --only tools,npm --yes` | fnm installed by its official script (`--skip-shell`), `fnm install 26` → v26.15.1, made default, npm step ran "with Node 26 (fnm)" ✓ |
+| New terminal with the printed line | `node --version` = v26.15.1 ✓ |
+| Sample project's tests | `npm test` on Node 26: pass 1, fail 0 ✓ |
+| dkit still runs | `dkit --version` = 0.3.0 ✓ |
+| Second restore | Same major already: no prompt, no changes ✓ |
+
+Unit tests cover exact mode, an unavailable exact release, declining the default, keeping, and an older backup. Still open: a real Mac (fresh, and with Node 24) and the interactive exact pick on a real machine.
 
 ## 4. Restore the Zsh environment
 

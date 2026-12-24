@@ -8,7 +8,7 @@ import { REDACTED, foreignPaths, redactJson, redactJsonc, redactShell } from "..
 import { editorUserDir } from "../src/core/platform.js";
 import { silentLogger } from "../src/utils/logger.js";
 import { runRestore } from "../src/commands/migrate.js";
-import { engineCtx, fakeRunner, ok, tempPlatform } from "./helpers.js";
+import { engineCtx, fail, fakeRunner, ok, tempPlatform } from "./helpers.js";
 
 function put(file: string, content: string) {
   mkdirSync(path.dirname(file), { recursive: true });
@@ -226,4 +226,107 @@ test("restore picker: the shell profile runs code, so it's shown but not pre-sel
   assert.ok(shell, "shell profile is offered");
   assert.equal(shell.checked, false);
   assert.match(shell.name, /runs/i, "label says it runs code");
+});
+
+/** A backup whose old machine had Node `version` (undefined = a backup from before versions were recorded). */
+function backupWithNode(version?: string) {
+  const { platform, runner } = oldMachine();
+  const b = validateBackup(JSON.parse(JSON.stringify(createBackup({ runner, platform, log: silentLogger }))));
+  if (version === undefined) delete b.manifest;
+  else b.manifest!.tools = b.manifest!.tools.map((t) => (t.id === "node" ? { id: "node", version } : t));
+  return b;
+}
+async function restoreToolsOnto(b: ReturnType<typeof backupWithNode>, nodeHere: string | null) {
+  const installed = new Set(nodeHere ? ["node", "npm"] : []);
+  const { runner } = fakeRunner({ installed, responses: nodeHere ? { "node --version": ok(`v${nodeHere}`) } : {} });
+  const choose = async () => "keep";
+  return restoreBackup(b, { ...engineCtx(runner, tempPlatform("macos")), select: async () => [], choose, sections: ["tools"], dryRun: true });
+}
+
+/** Restore onto a Mac with Node 24 and fnm, answering the Node question with `pick` (and, after that, `then`). */
+async function restoreNodeWithFnm(opts: { pick?: string; then?: string; confirm?: boolean; responses?: Record<string, ReturnType<typeof ok>>; sections?: ("tools" | "npm")[] } = {}) {
+  const { runner, calls } = fakeRunner({
+    installed: new Set(["node", "npm", "fnm"]),
+    responses: { "node --version": ok("v24.1.0"), "fnm --version": ok("fnm 1.38.1"), ...opts.responses },
+  });
+  const asked: { message: string; choices: { value: string; name: string }[] }[] = [];
+  const answers = [opts.pick, opts.then];
+  const choose = async (message: string, choices: { value: string; name: string }[]) => {
+    asked.push({ message, choices });
+    return answers.shift() ?? choices[0].value;
+  };
+  const ctx = { ...engineCtx(runner, tempPlatform("macos"), { confirm: async () => opts.confirm ?? true }), select: async () => [], choose, sections: opts.sections ?? ["tools" as const] };
+  const report = await restoreBackup(backupWithNode("22.14.0"), ctx);
+  return { calls, asked, report };
+}
+
+test("node versions: same major is recommended, installed with fnm, and made the default after asking", async () => {
+  const { calls, asked } = await restoreNodeWithFnm();
+  const q = asked.find((a) => a.choices.some((c) => c.value === "major"));
+  assert.ok(q, "the user is asked which Node to use");
+  assert.deepEqual(q.choices.map((c) => c.value), ["major", "exact", "keep"], "same major first (recommended)");
+  assert.ok(calls.includes("fnm install 22"), "newest 22.x");
+  assert.ok(calls.includes("fnm default 22"));
+});
+const nodeNote = (r: { notes: string[] }) => r.notes.find((n) => n.startsWith("Node.js"));
+
+test("node versions: a different major here is flagged with both versions", async () => {
+  const note = nodeNote(await restoreToolsOnto(backupWithNode("22.14.0"), "24.1.0"));
+  assert.ok(note, "a Node.js note is shown");
+  assert.match(note, /22\.14\.0/);
+  assert.match(note, /24\.1\.0/);
+});
+
+test("node versions: the same major here needs no warning", async () => {
+  assert.equal(nodeNote(await restoreToolsOnto(backupWithNode("22.14.0"), "22.20.0")), undefined);
+});
+
+test("node versions: an older backup without versions doesn't guess", async () => {
+  assert.equal(nodeNote(await restoreToolsOnto(backupWithNode(undefined), "24.1.0")), undefined);
+});
+
+test("node versions: no Node here says the installer's default may not be the old version", async () => {
+  const note = nodeNote(await restoreToolsOnto(backupWithNode("22.14.0"), null));
+  assert.ok(note);
+  assert.match(note, /22\.14\.0/);
+  assert.match(note, /default/);
+});
+
+test("node versions: exact installs the recorded release", async () => {
+  const { calls } = await restoreNodeWithFnm({ pick: "exact" });
+  assert.ok(calls.includes("fnm install 22.14.0"));
+  assert.ok(calls.includes("fnm default 22.14.0"));
+});
+
+test("node versions: an unavailable exact release offers the same major instead", async () => {
+  const { calls, asked, report } = await restoreNodeWithFnm({ pick: "exact", then: "major", responses: { "fnm install 22.14.0": fail("not found") } });
+  assert.equal(asked.length, 2, "asked again with an alternative");
+  assert.ok(calls.includes("fnm install 22"));
+  assert.ok(calls.includes("fnm default 22"));
+  assert.ok(report.notes.some((n) => n.includes("22.14.0") && n.includes("isn't available")));
+});
+
+test("node versions: saying no keeps the current default", async () => {
+  const { calls, report } = await restoreNodeWithFnm({ confirm: false });
+  assert.ok(calls.includes("fnm install 22"));
+  assert.ok(!calls.some((c) => c.startsWith("fnm default")), "default unchanged");
+  assert.ok(report.notes.some((n) => n.includes("fnm use 22")));
+});
+
+test("node versions: keep changes nothing", async () => {
+  const { calls } = await restoreNodeWithFnm({ pick: "keep" });
+  assert.ok(!calls.some((c) => c.startsWith("fnm ")));
+});
+
+test("node versions: global npm packages go under the Node fnm installed", async () => {
+  const { calls } = await restoreNodeWithFnm({ sections: ["tools", "npm"] });
+  assert.ok(calls.includes("fnm exec --using=22 npm install -g typescript"), calls.filter((c) => c.includes("npm")).join("\n"));
+});
+
+test("node versions: fnm is installed first when it's missing", async () => {
+  const { runner, calls } = fakeRunner({ installed: new Set(["node", "npm", "brew"]), responses: { "node --version": ok("v24.1.0") } });
+  const ctx = { ...engineCtx(runner, tempPlatform("macos")), select: async () => [], sections: ["tools" as const] };
+  await restoreBackup(backupWithNode("22.14.0"), ctx);
+  assert.ok(calls.includes("brew install fnm"), calls.join("\n"));
+  assert.ok(calls.includes("fnm install 22"));
 });

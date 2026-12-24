@@ -37,6 +37,7 @@ export function fakeRunner(opts: {
     "Git.Git": "git", "OpenJS.NodeJS.LTS": "node", "@openai/codex": "codex",
     "Microsoft.VisualStudioCode": "code", "install.ps1": "claude", "Docker.DockerDesktop": "docker",
     "PostgreSQL.PostgreSQL.17": "psql",
+    fnm: "fnm",
   };
   const runner: Runner = {
     which: (c) => (opts.installed.has(c) ? `/fake/bin/${c}` : null),
