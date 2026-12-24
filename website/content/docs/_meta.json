@@ -48,6 +48,10 @@
         "title": "Team setups"
       },
       {
+        "id": "setups",
+        "title": "Community setups"
+      },
+      {
         "id": "snapshots",
         "title": "Snapshots"
       },

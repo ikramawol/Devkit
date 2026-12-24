@@ -7,6 +7,7 @@ import { registerInfo } from "./commands/info.js";
 import { registerInstall } from "./commands/install.js";
 import { registerMaintain } from "./commands/maintain.js";
 import { registerMigrate } from "./commands/migrate.js";
+import { registerSetup } from "./commands/setup.js";
 import { registerSnapshot } from "./commands/snapshot.js";
 import { registerStack } from "./commands/stack.js";
 import { registerSync } from "./commands/sync.js";
@@ -28,6 +29,7 @@ registerStack(program);
 registerEnv(program);
 registerMigrate(program);
 registerTeam(program);
+registerSetup(program);
 registerSnapshot(program);
 registerSync(program);
 
