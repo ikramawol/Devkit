@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Restore brings back your zsh setup**: backups now include .zprofile, .zshenv, .p10k.zsh and your Oh My Zsh custom files (secrets removed, shell history left out), plus your theme, plugins and the add-ons you cloned with git. Restore offers to download Oh My Zsh and those add-ons (none selected: they run at every terminal start), only from https addresses, and reminds you about Powerlevel10k's font. `dkit migrate inspect` shows the setup.
 - **Restore keeps your Node.js version**: the Tools step shows the old machine's Node version next to this one's. When the major differs or Node is missing, pick the newest release of the same major (recommended, the `--yes` choice), the exact old release, or keep what's here. dkit installs the pick with fnm (a new catalog tool, `dkit install fnm`), asks before making it the default, offers the same major when an exact release isn't available, and installs global npm packages under it. Your shell profile isn't edited: restore prints the line to add. Backups from before dkit recorded versions are left alone (no guessing).
 - **`dkit uninstall` explains itself without a terminal**: apt and pacman ask before removing anything, so in a script or CI dkit now stops before running them, says why, and prints the command to run yourself (before, it failed with "pacman exited with 1").
 - **Works on minimal Linux installs without `which`** (fresh Arch, containers): dkit finds commands with the shell's `command -v`. Before, every pacman install there failed with "pacman not found".

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, copyFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
+import type { ZshSetup } from "./zsh.js";
 import type { OS } from "../core/platform.js";
 import type { Manifest } from "../manifest/manifest.js";
 
@@ -41,6 +42,8 @@ export interface Backup {
   npmGlobals: string[];
   ssh: { config?: BundledFile };
   shell: { kind: "powershell" | "bash" | "zsh"; file: BundledFile }[];
+  /** Oh My Zsh theme, plugins and add-ons to clone again. Only when Oh My Zsh was installed. */
+  zsh?: ZshSetup;
   /** Things the user must do by hand (secrets removed, etc.). */
   notes: string[];
   /** The same description `dkit scan` makes, so `dkit status <backup>` works. Missing in backups from dkit 0.2 and older. */

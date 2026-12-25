@@ -116,11 +116,24 @@ Unit tests cover exact mode, an unavailable exact release, declining the default
 
 ## 4. Restore the Zsh environment
 
-- [ ] Inventory Oh My Zsh, enabled plugins, theme, custom files, `.zprofile`, `.zshenv` and `.p10k.zsh` without executing the source configuration.
-- [ ] Preview dependencies and platform-specific paths. Back up local files before replacing them. Keep shell history excluded by default and review shell files for secrets.
-- [ ] Offer installation of Oh My Zsh, Powerlevel10k, autosuggestions, syntax highlighting and completions. Ask before downloading or enabling third-party scripts. Report any required terminal font and manual settings.
+- [x] Inventory Oh My Zsh, enabled plugins, theme, custom files, `.zprofile`, `.zshenv` and `.p10k.zsh` without executing the source configuration.
+- [x] Preview dependencies and platform-specific paths. Back up local files before replacing them. Keep shell history excluded by default and review shell files for secrets.
+- [x] Offer installation of Oh My Zsh, Powerlevel10k, autosuggestions, syntax highlighting and completions. Ask before downloading or enabling third-party scripts. Report any required terminal font and manual settings.
 
 **Pass when** a fresh interactive Zsh session opens without errors and aliases, theme, highlighting, suggestions and tab completion work. Verify that restoring twice does not duplicate lines.
+
+**Container test log (2026-12-25).** Branch `zsh-restore`. Debian 13 with zsh 5.9. The old machine had Oh My Zsh, Powerlevel10k, zsh-autosuggestions and zsh-syntax-highlighting (all `git clone`), an alias in `custom/aliases.zsh`, a secret in `.zshenv` and a secret in `.zsh_history`. Restored onto a fresh container through the real prompts (driven by `expect`):
+
+| Check | Result |
+| --- | --- |
+| `migrate inspect` | Theme, plugins and the four downloads listed ✓ |
+| `restore --dry-run --yes` | Would create .zshrc, .zshenv, .p10k.zsh; downloads nothing, prints the `git clone` lines; custom files held back ✓ |
+| Restore, all downloads picked | Oh My Zsh cloned first, then the three add-ons; custom file written after ✓ |
+| New interactive zsh | No startup errors; alias `gs`, theme powerlevel10k, autosuggestions, highlighting, git completion (`_git`) and p10k all loaded ✓ |
+| Secrets and history | `.zshenv` value redacted; history not restored ✓ |
+| Restore again | No download question, files byte-identical, `.zshrc` still 6 lines, no backup copies ✓ |
+
+Still open: a real Mac terminal (the Nerd Font and how the prompt looks), and add-ons installed with Homebrew instead of git (their `source` lines restore, the packages don't).
 
 ## 5. Move selected projects
 

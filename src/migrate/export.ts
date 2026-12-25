@@ -7,6 +7,7 @@ import type { PlatformInfo } from "../core/platform.js";
 import { editorUserDir } from "../core/platform.js";
 import { CATALOG } from "../core/catalog.js";
 import { scanEnvironment } from "../manifest/manifest.js";
+import { inventoryZsh, zshExtraFiles } from "./zsh.js";
 import { listExtensions, readGitConfig, shellProfiles } from "../manifest/discover.js";
 import { EDITORS, EDITOR_DIRS, EDITOR_FILES } from "./editors.js";
 import { collectClaudeHistory } from "./claude-history.js";
@@ -167,9 +168,12 @@ export function createBackup(deps: ExportDeps): Backup {
   notes.push("SSH private keys were NOT exported. Copy them yourself or create new ones and add them to GitHub.");
 
   const shell: Backup["shell"] = [];
-  for (const { kind, file: p } of shellProfiles(platform)) {
+  const zsh = inventoryZsh(platform);
+  notes.push(...zsh.notes);
+  const extras = platform.os === "windows" ? [] : zshExtraFiles(platform.home).map((file) => ({ kind: "zsh" as const, file }));
+  for (const { kind, file: p } of [...shellProfiles(platform), ...extras]) {
     const buf = readFileSync(p);
-    const rel = path.relative(platform.home, p);
+    const rel = path.relative(platform.home, p).split(path.sep).join("/");
     const { text, redacted } = redactShell(buf.toString("utf8"));
     if (redacted.length) notes.push(`${kind} profile (${rel}): removed secret values (${redacted.join(", ")}). Fill them in after restore.`);
     // Nothing secret: keep the exact bytes so an unchanged file restores as "unchanged".
@@ -190,6 +194,7 @@ export function createBackup(deps: ExportDeps): Backup {
     npmGlobals,
     ssh,
     shell,
+    ...(zsh.setup ? { zsh: zsh.setup } : {}),
     notes,
     manifest,
   };

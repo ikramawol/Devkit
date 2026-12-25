@@ -292,7 +292,7 @@ What's carried over:
 | `claude-history` | Claude Code chat history: every project's sessions (subagents included), project memory, and your prompt history. Encrypted backups from `dkit migrate export` only |
 | `npm` | Global npm packages |
 | `ssh` | `~/.ssh/config` (never keys) |
-| `shell` | PowerShell profile, or .bashrc/.zshrc (only restored on a matching OS). It runs at every terminal start, so it's off unless you pick it or pass `--only shell` |
+| `shell` | PowerShell profile, or .bashrc/.zshrc plus .zprofile, .zshenv, .p10k.zsh and Oh My Zsh custom files (only restored on a matching OS; shell history never). It runs at every terminal start, so it's off unless you pick it or pass `--only shell` |
 
 **Claude Code chat history.** `dkit migrate export` includes it unless you add `--no-claude-history`. It's left out of unencrypted backups, because transcripts can contain secrets from tool output, and out of snapshots and sync, because it can be hundreds of MB. Claude Code files each project's sessions under the project's folder path, so on restore:
 
@@ -305,6 +305,7 @@ Moving between Windows, macOS and Linux:
 
 - **Tools:** reinstalled with the new OS's installer (winget ↔ Homebrew ↔ apt/pacman). Tools with no installer there are listed for you to install.
 - **Node.js version:** restore shows the old machine's Node version next to this one's. When the major version differs (22 there, 24 here) or Node is missing, it asks: the newest release of the same major (recommended, and what `--yes` picks), the exact old release, or keeping what's here. The pick is installed with [fnm](https://github.com/Schniz/fnm) (installed first if needed), and dkit asks before making it the default. If the exact release isn't available, it offers the same major instead. Global npm packages are then installed under that Node. dkit doesn't edit your shell profile: it prints the one line that turns fnm on in new terminals. Backups from before dkit recorded versions are left alone.
+- **Oh My Zsh:** export records your theme, plugins, and the add-ons you cloned with git (Powerlevel10k, zsh-autosuggestions, zsh-syntax-highlighting, zsh-completions...), reading files only. Restore offers to download Oh My Zsh and those add-ons from their https addresses, none selected (`--yes` downloads nothing and prints the `git clone` lines instead). Files you already have are backed up before being replaced, and restoring twice changes nothing. Powerlevel10k needs a Nerd Font in your terminal: restore reminds you.
 - **Shell profile:** a PowerShell profile can't run on macOS or Linux, and a .bashrc/.zshrc can't run on Windows. dkit converts environment variables and simple aliases into `~/.dkit/converted/profile.sh` (or `profile.ps1`), and tells you the one line to add to your own profile to load it. Anything more complex is left out and counted, not guessed.
 - **Git:** `core.autocrlf` becomes the new OS's usual setting (`true` on Windows, `input` elsewhere). Windows-only editors like Notepad++ aren't set on macOS or Linux.
 - **MCP servers and settings that point at the old OS's folders** (like `C:\Tools\mcp.exe`) are listed for you instead of being applied.

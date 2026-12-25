@@ -12,6 +12,7 @@ import { c } from "../utils/logger.js";
 import { EDITORS, installExtensions } from "./editors.js";
 import { NPM_NAME, isSafeGitSetting, listNpmGlobals, readGitConfig } from "../manifest/discover.js";
 import { convertProfile, convertedProfileTarget, transformGit } from "./transform.js";
+import { restoreZshSetup } from "./zsh.js";
 import { claudeProjectDir, mergePromptHistory, pathMapper, projectPrompts, rewritePaths } from "./claude-history.js";
 import {
   type Backup, type BundledFile, REDACTED, bundleFile, foreignPaths, unbundle, writeWithBackup,
@@ -72,7 +73,7 @@ export function availableSections(b: Backup, platform: PlatformInfo): Section[] 
     "claude-history": !!b.claudeHistory && (b.claudeHistory.projects.length > 0 || !!b.claudeHistory.history),
     npm: b.npmGlobals.length > 0,
     ssh: !!b.ssh.config,
-    shell: b.shell.length > 0,
+    shell: b.shell.length > 0 || !!b.zsh,
   };
   return SECTIONS.filter((s) => has[s]);
 }
@@ -340,7 +341,8 @@ export async function restoreBackup(b: Backup, ctx: RestoreContext): Promise<Res
     const fitsHere = (k: string) => (platform.os === "windows" ? k === "powershell" : k !== "powershell");
 
     // Profiles for another OS's shell: convert what can be converted into one file next to your own profile.
-    const foreign = b.shell.filter((s) => !fitsHere(s.kind));
+    // Only the main profiles: .p10k.zsh and Oh My Zsh files have nothing to convert.
+    const foreign = b.shell.filter((s) => !fitsHere(s.kind) && (s.kind === "powershell" || /^\.(bash|zsh)rc$/.test(s.file.path)));
     if (foreign.length) {
       const parts = foreign.map((s) => convertProfile(unbundle(s.file).toString("utf8"), s.kind, s.file.path));
       const converted = parts.reduce((n, p) => n + p.converted, 0);
@@ -357,8 +359,19 @@ export async function restoreBackup(b: Backup, ctx: RestoreContext): Promise<Res
       }
     }
 
+    let omz = false;
+    if (b.zsh && platform.os === "windows") report.notes.push("Oh My Zsh was set up on the old machine; it isn't restored on Windows.");
+    else if (b.zsh) {
+      const z = b.zsh;
+      log.info(`  Oh My Zsh: theme ${z.theme ?? "none"}, plugins ${z.plugins.join(", ") || "none"}`);
+      omz = await restoreZshSetup(z, ctx, report.notes);
+      if (z.theme?.startsWith("powerlevel10k")) report.notes.push("Powerlevel10k needs a Nerd Font in your terminal, or its icons show as boxes. Install MesloLGS NF and pick it in your terminal's settings: https://github.com/romkatv/powerlevel10k#fonts");
+    }
+    const ohMyZshFile = (p: string) => p.startsWith(".oh-my-zsh/");
+    if (!omz && b.shell.some((s) => ohMyZshFile(s.file.path))) report.notes.push("Your Oh My Zsh custom files (~/.oh-my-zsh/custom) weren't written because Oh My Zsh isn't installed here. Run restore again with --only shell after installing it.");
+
     for (const s of b.shell) {
-      if (!fitsHere(s.kind)) continue;
+      if (!fitsHere(s.kind) || (ohMyZshFile(s.file.path) && !omz)) continue;
       const target = path.join(platform.home, ...s.file.path.split("/"));
       write(target, s.file, `${s.kind} profile`);
       if (unbundle(s.file).toString("utf8").includes(REDACTED))
