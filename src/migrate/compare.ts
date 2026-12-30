@@ -112,6 +112,12 @@ export function printInspect(file: string, info: BackupFileInfo, b: Backup, log:
   if (b.npmGlobals.length) log.info(`${c.bold("Global npm packages")}: ${short(b.npmGlobals)}`);
   if (b.ssh.config) log.info(`${c.bold("SSH")}: config only ${c.dim("(never keys)")}`);
   for (const s of b.shell) log.info(`${c.bold("Shell")}: ${s.kind} profile ${c.dim(s.file.path)}`);
+  if (b.zsh && b.zsh.ohMyZsh !== false) {
+    log.info(`${c.bold("Oh My Zsh")}: theme ${b.zsh.theme ?? "none"}, plugins ${b.zsh.plugins.join(", ") || "none"}`);
+    log.info(`  restore would download (if you pick them): Oh My Zsh${b.zsh.addons.map((a) => `, ${a.name}`).join("")}`);
+  }
+  if (b.zsh?.packages?.length)
+    log.info(`${c.bold("zsh add-ons")} from ${b.zsh.packageInstaller ?? "a package manager"}: ${b.zsh.packages.join(", ")} ${c.dim("(restore offers to install them)")}`);
   if (b.notes.length) {
     log.info(c.bold("\nNotes from export"));
     for (const n of b.notes) log.info(`  • ${n}`);

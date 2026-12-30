@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, copyFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
+import type { ZshSetup } from "./zsh.js";
 import type { OS } from "../core/platform.js";
 import type { Manifest } from "../manifest/manifest.js";
 
@@ -41,6 +42,8 @@ export interface Backup {
   npmGlobals: string[];
   ssh: { config?: BundledFile };
   shell: { kind: "powershell" | "bash" | "zsh"; file: BundledFile }[];
+  /** Oh My Zsh theme, plugins and add-ons to clone again. Only when Oh My Zsh was installed. */
+  zsh?: ZshSetup;
   /** Things the user must do by hand (secrets removed, etc.). */
   notes: string[];
   /** The same description `dkit scan` makes, so `dkit status <backup>` works. Missing in backups from dkit 0.2 and older. */
@@ -216,8 +219,13 @@ export function writeWithBackup(target: string, buf: Buffer, stamp: string, dryR
   return "created";
 }
 
-/** Find paths in text that only make sense on another OS. */
+/** Find paths in text that only make sense on another OS (macOS and Linux differ too: /Users vs /home, Homebrew's prefix). */
 export function foreignPaths(text: string, target: OS): string[] {
-  const re = target === "windows" ? /(\/Users\/|\/home\/)[^\s"']+/g : /[A-Za-z]:\\\\?[^\s"']+/g;
+  const drive = String.raw`[A-Za-z]:\\\\?[^\s"']+`;
+  const unix = (dirs: string) => String.raw`(?<![\w.\/-])\/(?:${dirs})\/[^\s"':]+`;
+  const re = new RegExp(
+    target === "windows" ? unix("Users|home") : target === "macos" ? `${drive}|${unix("home")}` : `${drive}|${unix("Users|opt\\/homebrew")}`,
+    "g",
+  );
   return [...new Set(text.match(re) ?? [])].slice(0, 5);
 }
