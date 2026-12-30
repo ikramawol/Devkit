@@ -360,6 +360,48 @@ export const CATALOG: CatalogItem[] = [
     notes: ["Open Antigravity and sign in with your Google account."],
   },
   {
+    id: "cursor",
+    name: "Cursor",
+    kind: "machine",
+    description: "AI-first code editor based on VS Code, with an agent built in.",
+    snapshot: ["extensions", "settings", "keybindings", "tasks", "snippets"],
+    category: "Editors & AI",
+    detect: {
+      command: "cursor",
+      versionArgs: ["--version"],
+      windowsSideInWsl: true,
+      paths: { windows: ["%LOCALAPPDATA%\\Programs\\cursor\\Cursor.exe"], macos: ["/Applications/Cursor.app"] },
+    },
+    install: {
+      windows: { type: "winget", id: "Anysphere.Cursor" },
+      // No Homebrew cask any more (only cursor-cli, the agent without the editor).
+      macos: { type: "manual", url: "https://cursor.com/downloads" },
+      linux: { type: "manual", url: "https://cursor.com/downloads" },
+    },
+    notes: ["Open Cursor and sign in. It can import your VS Code settings and extensions on first start."],
+  },
+  {
+    id: "windsurf",
+    name: "Windsurf",
+    kind: "machine",
+    description: "AI code editor based on VS Code, with the Cascade agent.",
+    snapshot: ["extensions", "settings", "keybindings", "tasks", "snippets"],
+    category: "Editors & AI",
+    detect: {
+      command: "windsurf",
+      versionArgs: ["--version"],
+      windowsSideInWsl: true,
+      paths: { windows: ["%LOCALAPPDATA%\\Programs\\Windsurf\\Windsurf.exe"], macos: ["/Applications/Windsurf.app"] },
+    },
+    // Not in winget or Homebrew: the download page has the Windows, Mac and Linux installers.
+    install: {
+      windows: { type: "manual", url: "https://windsurf.com/download" },
+      macos: { type: "manual", url: "https://windsurf.com/download" },
+      linux: { type: "manual", url: "https://windsurf.com/download" },
+    },
+    notes: ["Open Windsurf and sign in."],
+  },
+  {
     id: "claude",
     name: "Claude Code",
     kind: "machine",
@@ -392,6 +434,79 @@ export const CATALOG: CatalogItem[] = [
     install: npmGlobal("@openai/codex"),
     requires: { all: ["node"] },
     notes: ["Run `codex` and sign in with your ChatGPT account or an API key."],
+  },
+  {
+    id: "gemini",
+    name: "Gemini CLI",
+    kind: "machine",
+    description: "Google's AI coding assistant for the terminal.",
+    category: "Editors & AI",
+    detect: { command: "gemini", versionArgs: ["--version"] },
+    install: npmGlobal("@google/gemini-cli"),
+    requires: { all: ["node"] },
+    notes: ["Run `gemini` and sign in with your Google account or an API key."],
+  },
+  {
+    id: "opencode",
+    name: "OpenCode",
+    kind: "machine",
+    description: "Open-source AI coding assistant for the terminal that works with many model providers.",
+    category: "Editors & AI",
+    detect: { command: "opencode", versionArgs: ["--version"] },
+    install: npmGlobal("opencode-ai"),
+    requires: { all: ["node"] },
+    notes: ["Run `opencode auth login` to connect a model provider."],
+  },
+  {
+    id: "orca",
+    name: "Orca",
+    kind: "machine",
+    description: "Stably AI's agent development environment: runs several AI coding agents side by side, each in its own git worktree.",
+    category: "Editors & AI",
+    detect: {
+      // macOS only: on Linux `orca` is the GNOME screen reader (Orca's own command there is orca-ide, or stably-orca from the AUR).
+      command: "orca",
+      commandOn: ["macos"],
+      versionArgs: ["--version"],
+      paths: {
+        windows: ["%LOCALAPPDATA%\\Programs\\Orca\\Orca.exe"],
+        macos: ["/Applications/Orca.app"],
+        linux: ["/usr/bin/orca-ide", "/usr/bin/stably-orca"],
+      },
+    },
+    install: {
+      windows: { type: "winget", id: "StablyAI.Orca" },
+      // The full name: Homebrew's own "orca" cask is a different app (Plotly's chart exporter).
+      macos: { type: "brew", tap: "stablyai/orca", cask: "stablyai/orca/orca" },
+      linux: { type: "manual", url: "https://github.com/stablyai/orca/releases/latest" },
+    },
+    archInstall: { type: "aur", packages: ["stably-orca-bin"] },
+    notes: ["Open Orca and connect the coding agents you use (Claude Code, Codex, Gemini CLI, OpenCode...)."],
+  },
+  {
+    id: "zed",
+    name: "Zed",
+    kind: "machine",
+    description: "A fast code editor written in Rust, with built-in AI and collaboration.",
+    category: "Editors & AI",
+    detect: {
+      command: "zed",
+      versionArgs: ["--version"],
+      // Arch's package names the command `zeditor`; the install script puts `zed` in ~/.local/bin.
+      paths: {
+        windows: ["%LOCALAPPDATA%\\Programs\\Zed\\Zed.exe"],
+        macos: ["/Applications/Zed.app"],
+        linux: ["~/.local/bin/zed", "/usr/bin/zeditor"],
+      },
+    },
+    install: {
+      windows: { type: "winget", id: "ZedIndustries.Zed" },
+      macos: { type: "brew", cask: "zed" },
+      linux: { type: "script", shell: "bash", script: "curl -fsSL https://zed.dev/install.sh | sh" },
+    },
+    archInstall: { type: "pacman", packages: ["zed"] },
+    removeManually: { linux: "Delete ~/.local/bin/zed and the ~/.local/zed.app folder. Your settings in ~/.config/zed stay." },
+    archNotes: ["On Arch the command is `zeditor`, not `zed`."],
   },
 
   // ── Databases ───────────────────────────────────────────────

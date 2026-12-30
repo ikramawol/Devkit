@@ -14,6 +14,8 @@ export interface EditorDef {
 export const EDITORS: EditorDef[] = [
   { id: "vscode", name: "VS Code", cli: "code", dirName: "Code" },
   { id: "antigravity", name: "Antigravity", cli: "antigravity", dirName: "Antigravity" },
+  { id: "cursor", name: "Cursor", cli: "cursor", dirName: "Cursor" },
+  { id: "windsurf", name: "Windsurf", cli: "windsurf", dirName: "Windsurf" },
 ];
 
 /** Files and folders inside the User folder worth carrying over. */

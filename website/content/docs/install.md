@@ -55,14 +55,14 @@ Not every tool is supported equally, and dkit says so. `dkit catalog` and `dkit 
 
 Today every tool is at L2 on Windows, because nothing configures tools yet (L3). Two marks show what else works:
 
-- `+S`: its settings move with `dkit migrate` (VS Code, Antigravity, Git, Claude Code, Node's global packages, SSH config).
+- `+S`: its settings move with `dkit migrate` (VS Code, Antigravity, Cursor, Windsurf, Git, Claude Code, Node's global packages, SSH config).
 - `+M`: `dkit update` and `dkit uninstall` handle it (anything installed with winget, Homebrew, apt or npm). See [Diagnose and update](#maintain).
 
 | Group | Tools (id) |
 |---|---|
 | Essentials | Git (`git`), Git Bash (`git-bash`), OpenSSH (`openssh`), GitHub CLI (`gh`) |
 | Languages | Node.js + npm (`node`), Python (`python`), pnpm (`pnpm`), Yarn (`yarn`), Bun (`bun`), Go (`go`), Flutter (`flutter`) |
-| Editors & AI | VS Code (`vscode`), Antigravity (`antigravity`), Claude Code (`claude`), Codex CLI (`codex`) |
+| Editors & AI | VS Code (`vscode`), Antigravity (`antigravity`), Cursor (`cursor`), Windsurf (`windsurf`), Zed (`zed`), Orca (`orca`), Claude Code (`claude`), Codex CLI (`codex`), Gemini CLI (`gemini`), OpenCode (`opencode`) |
 | Databases | PostgreSQL 17 (`postgresql`), pgAdmin (`pgadmin`), MongoDB (`mongodb`), MongoDB Compass (`compass`), Redis (`redis`; on Windows: Memurai, a Redis-compatible server) |
 | Tools | Docker (`docker`), Postman (`postman`), Prettier (`prettier`), ESLint (`eslint`) |
 
