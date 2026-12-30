@@ -330,3 +330,11 @@ test("node versions: fnm is installed first when it's missing", async () => {
   assert.ok(calls.includes("brew install fnm"), calls.join("\n"));
   assert.ok(calls.includes("fnm install 22"));
 });
+
+test("foreignPaths: macOS and Linux paths are foreign to each other, URLs aren't paths", () => {
+  assert.deepEqual(foreignPaths('eval "$(/opt/homebrew/bin/brew shellenv)"', "linux"), ["/opt/homebrew/bin/brew"]);
+  assert.deepEqual(foreignPaths("export PATH=/Users/me/bin:$PATH", "linux"), ["/Users/me/bin"]);
+  assert.deepEqual(foreignPaths("cd /home/me/code", "macos"), ["/home/me/code"]);
+  assert.deepEqual(foreignPaths("see https://example.com/home/page", "macos"), []);
+  assert.deepEqual(foreignPaths("cd /home/me/code", "linux"), []);
+});
