@@ -37,7 +37,7 @@ What's carried over:
 |---|---|
 | `tools` | Every catalog tool you had, reinstalled with the new OS's installer |
 | `apps` | Other apps winget knows about (Windows → Windows, none preselected) |
-| `editors` | VS Code and Antigravity extensions, settings, keybindings, tasks, snippets |
+| `editors` | VS Code, Antigravity, Cursor and Windsurf extensions, settings, keybindings, tasks, snippets |
 | `git` | Global Git config and global gitignore. Settings that can run programs (hooks, editors, `!` aliases, includes) are listed separately and are off unless you pick them |
 | `claude` | `~/.claude` settings, CLAUDE.md, commands, agents, skills, output styles, user MCP servers |
 | `claude-history` | Claude Code chat history: every project's sessions (subagents included), project memory, and your prompt history. Encrypted backups from `dkit migrate export` only |
@@ -60,7 +60,7 @@ Moving between Windows, macOS and Linux:
 - **Git:** `core.autocrlf` becomes the new OS's usual setting (`true` on Windows, `input` elsewhere). Windows-only editors like Notepad++ aren't set on macOS or Linux.
 - **MCP servers and settings that point at the old OS's folders** (like `C:\Tools\mcp.exe`) are listed for you instead of being applied.
 
-On Linux, apt and pacman installs use `sudo`, or run directly when you're root (in containers, for example). On Arch, VS Code settings are read from and written to `~/.config/Code - OSS` when that's the folder in use (Arch's `code` package). Inside WSL, Windows programs on the PATH (`/mnt/c/...`) don't count as Linux tools, except VS Code and Antigravity, which you use from Windows.
+On Linux, apt and pacman installs use `sudo`, or run directly when you're root (in containers, for example). On Arch, VS Code settings are read from and written to `~/.config/Code - OSS` when that's the folder in use (Arch's `code` package). Inside WSL, Windows programs on the PATH (`/mnt/c/...`) don't count as Linux tools, except VS Code-based editors (VS Code, Antigravity, Cursor, Windsurf), which you use from Windows.
 
 Safety rules:
 

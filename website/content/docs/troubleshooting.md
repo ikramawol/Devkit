@@ -56,7 +56,7 @@ Stack files may only list catalog ids and a starter id. A field such as a comman
 
 ## Behaviour on WSL
 
-Docker is set up through Docker Desktop's WSL integration instead of apt. Windows programs on the PATH (`/mnt/c/...`) do not count as Linux tools, except VS Code and Antigravity, which you use from Windows.
+Docker is set up through Docker Desktop's WSL integration instead of apt. Windows programs on the PATH (`/mnt/c/...`) do not count as Linux tools, except VS Code-based editors (VS Code, Antigravity, Cursor, Windsurf), which you use from Windows.
 
 ## Using dkit in CI
 

@@ -410,6 +410,34 @@
       "linux": "manual"
     },
     {
+      "id": "cursor",
+      "name": "Cursor",
+      "windows": "winget",
+      "macos": "manual",
+      "linux": "manual"
+    },
+    {
+      "id": "windsurf",
+      "name": "Windsurf",
+      "windows": "manual",
+      "macos": "manual",
+      "linux": "manual"
+    },
+    {
+      "id": "orca",
+      "name": "Orca",
+      "windows": "winget",
+      "macos": "brew cask",
+      "linux": "manual"
+    },
+    {
+      "id": "zed",
+      "name": "Zed",
+      "windows": "winget",
+      "macos": "brew cask",
+      "linux": "official script"
+    },
+    {
       "id": "claude",
       "name": "Claude Code",
       "windows": "official script",
@@ -419,6 +447,20 @@
     {
       "id": "codex",
       "name": "Codex CLI",
+      "windows": "npm -g",
+      "macos": "npm -g",
+      "linux": "npm -g"
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini CLI",
+      "windows": "npm -g",
+      "macos": "npm -g",
+      "linux": "npm -g"
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
       "windows": "npm -g",
       "macos": "npm -g",
       "linux": "npm -g"
@@ -518,7 +560,7 @@
       ],
       [
         "editors",
-        "VS Code and Antigravity extensions, settings, snippets"
+        "VS Code, Antigravity, Cursor and Windsurf extensions, settings, snippets"
       ],
       [
         "git",

@@ -25,8 +25,14 @@ Every tool dkit can install, with the installer it uses on each OS. "Manual" mea
 | Languages | Flutter | `flutter` | manual (official SDK) | brew cask | manual (official SDK) | AUR (flutter-bin) |
 | Editors and AI | VS Code | `vscode` | winget | brew cask | manual download | pacman (code, open-source build) |
 | Editors and AI | Antigravity | `antigravity` | winget | manual | manual | manual |
+| Editors and AI | Cursor | `cursor` | winget | manual | manual | manual |
+| Editors and AI | Windsurf | `windsurf` | manual | manual | manual | manual |
+| Editors and AI | Orca | `orca` | winget | brew cask (stablyai tap) | manual (.deb, .rpm, AppImage) | AUR (stably-orca-bin) |
+| Editors and AI | Zed | `zed` | winget | brew cask | official script | pacman (zed, command `zeditor`) |
 | Editors and AI | Claude Code | `claude` | official script | official script | official script | official script |
 | Editors and AI | Codex CLI | `codex` | npm -g | npm -g | npm -g | npm -g |
+| Editors and AI | Gemini CLI | `gemini` | npm -g | npm -g | npm -g | npm -g |
+| Editors and AI | OpenCode | `opencode` | npm -g | npm -g | npm -g | npm -g |
 | Databases | PostgreSQL 17 | `postgresql` | winget | brew | apt | pacman |
 | Databases | pgAdmin | `pgadmin` | winget | brew cask | manual | manual |
 | Databases | MongoDB | `mongodb` | winget | brew | manual | AUR (mongodb-bin) |
