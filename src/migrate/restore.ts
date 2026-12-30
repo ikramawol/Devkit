@@ -12,7 +12,7 @@ import { c } from "../utils/logger.js";
 import { EDITORS, installExtensions } from "./editors.js";
 import { NPM_NAME, isSafeGitSetting, listNpmGlobals, readGitConfig } from "../manifest/discover.js";
 import { convertProfile, convertedProfileTarget, transformGit } from "./transform.js";
-import { restoreZshSetup } from "./zsh.js";
+import { restoreZshPackages, restoreZshSetup } from "./zsh.js";
 import { claudeProjectDir, mergePromptHistory, pathMapper, projectPrompts, rewritePaths } from "./claude-history.js";
 import {
   type Backup, type BundledFile, REDACTED, bundleFile, foreignPaths, unbundle, writeWithBackup,
@@ -360,18 +360,25 @@ export async function restoreBackup(b: Backup, ctx: RestoreContext): Promise<Res
     }
 
     let omz = false;
-    if (b.zsh && platform.os === "windows") report.notes.push("Oh My Zsh was set up on the old machine; it isn't restored on Windows.");
+    if (b.zsh && platform.os === "windows") report.notes.push(b.zsh.ohMyZsh === false ? "zsh add-ons were set up on the old machine; they aren't restored on Windows." : "Oh My Zsh was set up on the old machine; it isn't restored on Windows.");
     else if (b.zsh) {
       const z = b.zsh;
-      log.info(`  Oh My Zsh: theme ${z.theme ?? "none"}, plugins ${z.plugins.join(", ") || "none"}`);
+      if (z.ohMyZsh !== false) log.info(`  Oh My Zsh: theme ${z.theme ?? "none"}, plugins ${z.plugins.join(", ") || "none"}`);
+      if (z.packages?.length) log.info(`  zsh add-ons from ${z.packageInstaller ?? "a package manager"}: ${z.packages.join(", ")}`);
       omz = await restoreZshSetup(z, ctx, report.notes);
-      if (z.theme?.startsWith("powerlevel10k")) report.notes.push("Powerlevel10k needs a Nerd Font in your terminal, or its icons show as boxes. Install MesloLGS NF and pick it in your terminal's settings: https://github.com/romkatv/powerlevel10k#fonts");
+      await restoreZshPackages(z, ctx, report.notes);
+      if (z.theme?.startsWith("powerlevel10k") || z.packages?.includes("powerlevel10k")) report.notes.push("Powerlevel10k needs a Nerd Font in your terminal, or its icons show as boxes. Install MesloLGS NF and pick it in your terminal's settings: https://github.com/romkatv/powerlevel10k#fonts");
     }
     const ohMyZshFile = (p: string) => p.startsWith(".oh-my-zsh/");
     if (!omz && b.shell.some((s) => ohMyZshFile(s.file.path))) report.notes.push("Your Oh My Zsh custom files (~/.oh-my-zsh/custom) weren't written because Oh My Zsh isn't installed here. Run restore again with --only shell after installing it.");
 
     for (const s of b.shell) {
       if (!fitsHere(s.kind) || (ohMyZshFile(s.file.path) && !omz)) continue;
+      // The path comes from the backup file: only plain names under your home folder (older Windows backups use "\").
+      if (s.file.path.split(/[\\/]/).some((part) => !part || part === "." || part === ".." || part.includes(":"))) {
+        report.notes.push(`Skipped a shell file with an unexpected path in the backup: ${JSON.stringify(s.file.path)}.`);
+        continue;
+      }
       const target = path.join(platform.home, ...s.file.path.split("/"));
       write(target, s.file, `${s.kind} profile`);
       if (unbundle(s.file).toString("utf8").includes(REDACTED))

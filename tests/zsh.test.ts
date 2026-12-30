@@ -7,7 +7,8 @@ import { restoreBackup, validateBackup } from "../src/migrate/restore.js";
 import { REDACTED } from "../src/migrate/bundle.js";
 import { silentLogger } from "../src/utils/logger.js";
 import { printInspect } from "../src/migrate/compare.js";
-import { engineCtx, fakeRunner, tempPlatform } from "./helpers.js";
+import { engineCtx, fail, fakeRunner, tempPlatform } from "./helpers.js";
+import { setIsRoot } from "../src/adapters/methods.js";
 
 function put(file: string, content: string) {
   mkdirSync(path.dirname(file), { recursive: true });
@@ -136,4 +137,81 @@ test("zsh inspect: shows the theme, plugins and what restore would download", ()
   assert.match(out, /Oh My Zsh.*powerlevel10k\/powerlevel10k/);
   assert.match(out, /zsh-autosuggestions, zsh-syntax-highlighting/);
   assert.match(out, /would download/i);
+});
+
+test("zsh restore Mac → Linux: Homebrew's Mac path in .zprofile is pointed out", async () => {
+  const { report } = await restoreZsh();
+  assert.ok(report.notes.some((n) => n.includes("/opt/homebrew/bin/brew") && n.includes("old macos machine")));
+});
+
+test("zsh restore: a crafted backup can't clone or write outside its folders", async () => {
+  const backup = zshMac();
+  backup.zsh!.addons.push({ name: "../../../.config/autostart", kind: "plugin", url: "https://example.com/x/y" });
+  backup.shell.push({ kind: "zsh", file: { ...backup.shell[0].file, path: "../outside.zsh" } });
+  const { asked, report, target } = await restoreZsh({ backup });
+  assert.ok(!asked[0].choices.some((c) => c.value.includes("..")), "an add-on name with a path in it is never offered");
+  assert.ok(!existsSync(path.join(target.home, "..", "outside.zsh")));
+  assert.ok(report.notes.some((n) => n.includes("unexpected path")));
+});
+
+test("zsh export: comments inside plugins=( ) aren't plugins", () => {
+  const platform = tempPlatform("linux");
+  put(path.join(platform.home, ".zshrc"), "plugins=(\n  git # version control\n  # docker\n  fzf\n)\n");
+  put(path.join(platform.home, ".oh-my-zsh", "oh-my-zsh.sh"), "# framework\n");
+  const { runner } = fakeRunner({ installed: new Set(["git"]) });
+  assert.deepEqual(createBackup({ runner, platform, log: silentLogger }).zsh?.plugins, ["git", "fzf"]);
+});
+
+/** A Mac with zsh add-ons from Homebrew and no Oh My Zsh. */
+function brewZshMac() {
+  const platform = tempPlatform("macos");
+  put(path.join(platform.home, ".zshrc"), [
+    'source "$(brew --prefix)/share/zsh-autosuggestions/zsh-autosuggestions.zsh"',
+    "source /opt/homebrew/share/powerlevel10k/powerlevel10k.zsh-theme",
+    "# source /opt/homebrew/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh",
+    "source ~/.local/share/zsh-history-substring-search/zsh-history-substring-search.zsh",
+    "",
+  ].join("\n"));
+  const { runner } = fakeRunner({ installed: new Set(["brew", "zsh"]) });
+  return validateBackup(JSON.parse(JSON.stringify(createBackup({ runner, platform, log: silentLogger }))));
+}
+
+test("zsh export: add-ons loaded from Homebrew are recorded (not commented lines, not ~/.local copies)", () => {
+  const z = brewZshMac().zsh;
+  assert.equal(z?.ohMyZsh, false);
+  assert.deepEqual(z?.packages, ["zsh-autosuggestions", "powerlevel10k"]);
+  assert.equal(z?.packageInstaller, "brew");
+});
+
+async function restorePackages(distro: "arch" | "debian", opts: { pick?: boolean; responses?: Record<string, ReturnType<typeof fail>> } = {}) {
+  const target = { ...tempPlatform("linux"), distro } as ReturnType<typeof tempPlatform>;
+  const { runner, calls } = fakeRunner({ installed: new Set(["git", "zsh", "pacman", "apt-get", "dpkg-query", "sudo"]), responses: opts.responses });
+  const asked: Choice[][] = [];
+  const select = async (_m: string, choices: Choice[]) => { asked.push(choices); return opts.pick ? choices.map((c) => c.value) : []; };
+  setIsRoot(() => false);
+  const report = await restoreBackup(brewZshMac(), { ...engineCtx(runner, target), select, sections: ["shell"], dryRun: false });
+  return { calls, asked, report };
+}
+
+test("zsh restore Mac → Arch: Homebrew add-ons offered as pacman packages, with this machine's source lines", async () => {
+  const { calls, asked, report } = await restorePackages("arch", { pick: true, responses: { "pacman -Q": fail() } });
+  assert.deepEqual(asked[0].map((c) => c.value), ["zsh-autosuggestions", "powerlevel10k"]);
+  assert.ok(asked[0].every((c) => !c.checked), "none pre-selected");
+  assert.ok(!calls.some((c) => c.startsWith("git clone")), "no Oh My Zsh question without Oh My Zsh");
+  assert.ok(calls.includes("sudo pacman -S --needed --noconfirm zsh-autosuggestions"));
+  assert.ok(calls.includes("sudo pacman -S --needed --noconfirm zsh-theme-powerlevel10k"));
+  assert.ok(report.notes.some((n) => n.includes("/usr/share/zsh-theme-powerlevel10k/powerlevel10k.zsh-theme")), "prints the line for this machine");
+  assert.ok(report.notes.some((n) => n.includes("Nerd Font")));
+});
+
+test("zsh restore Mac → Debian: nothing installed unpicked, and a package apt doesn't have is named", async () => {
+  const { calls, report } = await restorePackages("debian");
+  assert.ok(!calls.some((c) => c.includes("apt-get install")));
+  assert.ok(report.notes.some((n) => n.includes("No apt package for powerlevel10k")));
+  assert.ok(report.notes.some((n) => n.includes("sudo apt-get install zsh-autosuggestions")));
+});
+
+test("zsh restore: add-ons already installed aren't asked about again", async () => {
+  const { asked } = await restorePackages("arch");
+  assert.equal(asked.length, 0, "pacman -Q finds both");
 });

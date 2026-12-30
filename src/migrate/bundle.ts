@@ -219,8 +219,13 @@ export function writeWithBackup(target: string, buf: Buffer, stamp: string, dryR
   return "created";
 }
 
-/** Find paths in text that only make sense on another OS. */
+/** Find paths in text that only make sense on another OS (macOS and Linux differ too: /Users vs /home, Homebrew's prefix). */
 export function foreignPaths(text: string, target: OS): string[] {
-  const re = target === "windows" ? /(\/Users\/|\/home\/)[^\s"']+/g : /[A-Za-z]:\\\\?[^\s"']+/g;
+  const drive = String.raw`[A-Za-z]:\\\\?[^\s"']+`;
+  const unix = (dirs: string) => String.raw`(?<![\w.\/-])\/(?:${dirs})\/[^\s"':]+`;
+  const re = new RegExp(
+    target === "windows" ? unix("Users|home") : target === "macos" ? `${drive}|${unix("home")}` : `${drive}|${unix("Users|opt\\/homebrew")}`,
+    "g",
+  );
   return [...new Set(text.match(re) ?? [])].slice(0, 5);
 }

@@ -133,7 +133,7 @@ Unit tests cover exact mode, an unavailable exact release, declining the default
 | Secrets and history | `.zshenv` value redacted; history not restored ✓ |
 | Restore again | No download question, files byte-identical, `.zshrc` still 6 lines, no backup copies ✓ |
 
-Still open: a real Mac terminal (the Nerd Font and how the prompt looks), and add-ons installed with Homebrew instead of git (their `source` lines restore, the packages don't).
+Add-ons installed with Homebrew, apt or pacman are now restored too (unit tests: Mac → Arch, Mac → Debian, already installed). Still open: a real Mac terminal (the Nerd Font and how the prompt looks), and a real Homebrew → pacman restore.
 
 ## 5. Move selected projects
 
