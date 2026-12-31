@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
+
+Arch Linux support, moving to a new machine without losing your Claude Code history, Node.js version or zsh setup, community setups, a one-line installer, and six new AI editors and assistants.
 
 - **New tools: Cursor, Windsurf, Zed, Orca, Gemini CLI and OpenCode** (`dkit install cursor windsurf zed orca gemini opencode`). Orca is Stably AI's agent development environment: winget on Windows, its own Homebrew tap on macOS, the AUR on Arch (with `--allow-aur`), and its download page elsewhere. Cursor and Zed install with winget on Windows; Zed with Homebrew on macOS, its official script on Linux and pacman on Arch (where the command is `zeditor`); Gemini CLI and OpenCode with npm. Cursor and Windsurf have no Homebrew cask, and Windsurf isn't in winget, so dkit links their download pages there. `dkit migrate` carries Cursor's and Windsurf's extensions, settings, keybindings, tasks and snippets, like VS Code's.
 - **Restore brings back your zsh setup**: backups now include .zprofile, .zshenv, .p10k.zsh and your Oh My Zsh custom files (secrets removed, shell history left out), plus your theme, plugins and the add-ons you cloned with git. Restore offers to download Oh My Zsh and those add-ons (none selected: they run at every terminal start), only from https addresses, and reminds you about Powerlevel10k's font. `dkit migrate inspect` shows the setup.
@@ -20,9 +22,9 @@
 - **Community setups**: `dkit setup list`, `info` and `install` browse and install setups other people shared, and `dkit setup share` publishes yours with a pull request to [ikramawol/dkit-setups](https://github.com/ikramawol/dkit-setups). A setup holds only catalog tools and stacks (no extensions, settings, names or paths), and you pick what to install. Like and review setups on their GitHub discussion.
 - **One-line installer**: a single command sets up Node.js (if it's missing) and dkit on a fresh computer. `irm https://raw.githubusercontent.com/ikramawol/Devkit/main/scripts/install.ps1 | iex` on Windows, `curl -fsSL https://raw.githubusercontent.com/ikramawol/Devkit/main/scripts/install.sh | bash` on macOS and Linux. Installing with npm still works.
 
-## 0.3.1
+### Also in 0.4.0: fixes found while restoring a real backup onto a second PC
 
-Fixes found while restoring a real backup onto a second PC.
+(Planned as 0.3.1, which was never published.)
 
 - **Extensions that fail to install are tried again** after a 10-second pause. Failures were usually the VS Code Marketplace limiting fast downloads, not missing extensions.
 - **The real reason is shown** when an extension still won't install (VS Code's own message, without Node's warnings). "It may not exist for this OS" now only appears when restoring from another OS.
