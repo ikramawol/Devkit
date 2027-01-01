@@ -1,6 +1,6 @@
 {
   "name": "devsetupkit-cli",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Set up a developer machine with one command, and move your setup to a new PC or OS",
   "license": "MIT",
   "author": "ikramawol",

@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import path from "node:path";
 import { buildPlan, installTools } from "../src/core/engine.js";
 import { CATALOG, methodFor, notesFor } from "../src/core/catalog.js";
 import { EDITORS } from "../src/migrate/editors.js";
@@ -54,7 +53,8 @@ test("Cursor and Zed install with winget on Windows; found afterwards by command
   }
   // Second run: the command isn't on PATH yet, but the app is in its usual folder.
   const { runner } = fakeRunner({ installed: new Set() });
-  const exists = (p: string) => p.endsWith(path.join("Programs", "cursor", "Cursor.exe"));
+  // Windows paths keep their backslashes even when the tests run on Mac or Linux.
+  const exists = (p: string) => /[\\/]Programs[\\/]cursor[\\/]Cursor\.exe$/.test(p);
   assert.deepEqual(buildPlan(["cursor"], engineCtx(runner, win, { exists })).alreadyInstalled.map((s) => s.id), ["cursor"]);
 });
 
